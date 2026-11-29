@@ -12,10 +12,28 @@ const SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 export class TokenDenylist implements OnModuleDestroy {
   /** jti → thời điểm hết hạn (ms). */
   private readonly entries = new Map<string, number>();
+  private seq = 0;
+  private readonly tokenSeq = new Map<string, number>();
+  private readonly revokedUserSeq = new Map<number, number>();
   private readonly sweeper = setInterval(() => this.sweep(), SWEEP_INTERVAL_MS);
 
   constructor() {
     this.sweeper.unref();
+  }
+
+  trackToken(jti: string): void {
+    this.tokenSeq.set(jti, ++this.seq);
+  }
+
+  revokeUser(userId: number): void {
+    this.revokedUserSeq.set(userId, ++this.seq);
+  }
+
+  isUserTokenRevoked(userId: number, jti: string): boolean {
+    const revokedAt = this.revokedUserSeq.get(userId);
+    if (revokedAt === undefined) return false;
+    const issuedAt = this.tokenSeq.get(jti) ?? 0;
+    return issuedAt <= revokedAt;
   }
 
   add(jti: string, expiresAtMs: number): void {

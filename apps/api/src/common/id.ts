@@ -1,6 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, Max, type ValidationOptions } from 'class-validator';
+import { IsInt, IsOptional, Max, Min, type ValidationOptions } from 'class-validator';
 import { isBlank } from './text.js';
 
 /**
@@ -28,17 +28,18 @@ export function parseIdText(value: unknown): number | undefined {
  * `IdRule({ each: true })`.
  */
 export const IdRule = (options?: ValidationOptions) =>
-  applyDecorators(IsInt(options), Max(MAX_ID, options));
+  applyDecorators(IsInt(options), Min(1, options), Max(MAX_ID, options));
 
 /**
  * Query id tuỳ chọn (`?branch_id=`): vắng, rỗng hoặc chỉ có khoảng trắng = không lọc; còn lại theo
- * parseIdText. Chuỗi sai dạng giữ nguyên để `@IsInt` báo 2002, số vượt MAX_ID bị `@Max` báo 2003.
+ * parseIdText. Chuỗi sai dạng giữ nguyên để `@IsInt` báo 2002, số nguyên <= 0 hoặc vượt MAX_ID bị `@Min`/`@Max` báo 2003.
  */
 export const IdQuery = () =>
   applyDecorators(
     IsOptional(),
     Transform(({ value }: { value: unknown }) => {
       if (isBlank(value)) return undefined;
+      if (typeof value === 'string' && /^-?\d+$/.test(value)) return Number(value);
       return parseIdText(value) ?? value;
     }),
     IdRule(),

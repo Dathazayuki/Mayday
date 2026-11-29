@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Put } from '@nestjs/common';
+import { Body, Controller, Post, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type {
   CreateStaffResponseData,
@@ -74,7 +74,10 @@ export class AuthController {
   @RequireRole('admin')
   @RequirePermission('manage_users')
   @ResponseCode('1001')
-  createStaff(@Body() dto: CreateStaffDto): Promise<CreateStaffResponseData> {
-    return this.auth.createStaff(dto);
+  createStaff(
+    @Body() dto: CreateStaffDto,
+    @Req() req: { isLegacyApi?: boolean },
+  ): Promise<CreateStaffResponseData> {
+    return this.auth.createStaff(dto, Boolean(req?.isLegacyApi));
   }
 }

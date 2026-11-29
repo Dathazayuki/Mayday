@@ -244,6 +244,8 @@ function toRoom(row: RoomRow): RoomRecord {
 
 function toTemplateSummary(row: TemplateRow): TemplateSummaryRecord {
   return {
+    id: row.code_template,
+    template_id: row.code_template,
     code_template: row.code_template,
     name: row.name,
     description: row.description,
@@ -251,7 +253,7 @@ function toTemplateSummary(row: TemplateRow): TemplateSummaryRecord {
     is_active: row.is_active,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
-  };
+  } as TemplateSummaryRecord;
 }
 
 /**

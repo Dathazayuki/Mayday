@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppException } from '../common/app.exception.js';
 import type { Env } from '../config/env.js';
+import { testHooksEnabled, testHooksState } from '../test-hooks/test-hooks.state.js';
 
 /**
  * Kênh gửi OTP khôi phục mật khẩu tới số điện thoại; SMS hay email chưa chốt (MT-16).
@@ -35,6 +36,10 @@ export class DevLogOtpSender extends OtpSender {
 
   async send(phone: string, otp: string): Promise<void> {
     if (!this.enabled) throw new AppException('9903');
+    if (testHooksEnabled()) {
+      if (testHooksState.otpFailure) throw new AppException('9903');
+      testHooksState.otps.set(phone, otp);
+    }
     this.logger.warn(`OTP khôi phục cho ***${phone.slice(-4)}: ${otp}`);
   }
 }

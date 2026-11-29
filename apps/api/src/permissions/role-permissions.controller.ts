@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { RolePermissionData } from '@drmayday/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -22,8 +22,9 @@ export class RolePermissionsController {
   async assign(
     @CurrentUser() user: VerifiedJwt,
     @Body() dto: SetRolePermissionsDto,
+    @Req() req: { isLegacyApi?: boolean },
   ): Promise<Record<string, never>> {
-    await this.rolePermissions.assign(dto, Number(user.sub));
+    await this.rolePermissions.assign(dto, Number(user.sub), Boolean(req?.isLegacyApi));
     return {};
   }
 
@@ -38,8 +39,9 @@ export class RolePermissionsController {
   async revoke(
     @Param('role_id', parseIdPipe('role_id')) roleId: number,
     @Param('permission_id', parseIdPipe('permission_id')) permissionId: number,
+    @Req() req: { isLegacyApi?: boolean },
   ): Promise<Record<string, never>> {
-    await this.rolePermissions.revoke(roleId, permissionId);
+    await this.rolePermissions.revoke(roleId, permissionId, Boolean(req?.isLegacyApi));
     return {};
   }
 }

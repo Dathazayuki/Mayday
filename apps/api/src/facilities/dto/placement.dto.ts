@@ -1,5 +1,5 @@
 import type { AssignUserRequest } from '@drmayday/shared';
-import { IsDefined } from 'class-validator';
+import { IsDefined, Min } from 'class-validator';
 import { IdRule } from '../../common/id.js';
 
 /**
@@ -9,5 +9,6 @@ import { IdRule } from '../../common/id.js';
 export class PlacementDto implements AssignUserRequest {
   @IsDefined()
   @IdRule()
+  @Min(1)
   branch_id: number;
 }

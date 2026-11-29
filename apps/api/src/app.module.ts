@@ -11,10 +11,14 @@ import { DashboardModule } from './dashboard/dashboard.module.js';
 import { FacilitiesModule } from './facilities/facilities.module.js';
 import { HealthController } from './health/health.controller.js';
 import { LegacyW4Module } from './legacy-w4/legacy-w4.module.js';
+import { LegacyW6Module } from './legacy-w6/legacy-w6.module.js';
+import { LegacyW8Module } from './legacy-w8/legacy-w8.module.js';
+import { LegacyW9Module } from './legacy-w9/legacy-w9.module.js';
 import { MedicalRecordsModule } from './medical-records/medical-records.module.js';
 import { PatientsModule } from './patients/patients.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { testHooksImports } from './test-hooks/test-hooks.module.js';
 
 @Module({
   imports: [
@@ -28,10 +32,14 @@ import { ProfileModule } from './profile/profile.module.js';
     ProfileModule,
     FacilitiesModule,
     LegacyW4Module,
+    LegacyW6Module,
+    LegacyW8Module,
+    LegacyW9Module,
     AdminUsersModule,
     PatientsModule,
     MedicalRecordsModule,
     DashboardModule,
+    ...testHooksImports(),
   ],
   controllers: [HealthController],
   providers: [
@@ -41,3 +49,4 @@ import { ProfileModule } from './profile/profile.module.js';
   ],
 })
 export class AppModule {}
+

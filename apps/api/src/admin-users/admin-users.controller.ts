@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type {
   AdminUserDetailData,
@@ -38,8 +38,11 @@ export class AdminUsersController {
 
   @Post()
   @ResponseCode('1001')
-  create(@Body() dto: CreateUserDto): Promise<CreateUserResponseData> {
-    return this.adminUsers.create(dto);
+  create(
+    @Body() dto: CreateUserDto,
+    @Req() req: { isLegacyApi?: boolean },
+  ): Promise<CreateUserResponseData> {
+    return this.adminUsers.create(dto, Boolean(req?.isLegacyApi));
   }
 
   @Put(':id')
@@ -47,16 +50,18 @@ export class AdminUsersController {
     @CurrentUser() user: VerifiedJwt,
     @Param('id', parseIdPipe()) id: number,
     @Body() dto: UpdateUserDto,
+    @Req() req: { isLegacyApi?: boolean },
   ): Promise<AdminUserDetailData> {
-    return this.adminUsers.update(id, dto, Number(user.sub));
+    return this.adminUsers.update(id, dto, Number(user.sub), Boolean(req?.isLegacyApi));
   }
 
   @Delete(':id')
   async remove(
     @CurrentUser() user: VerifiedJwt,
     @Param('id', parseIdPipe()) id: number,
+    @Req() req: { isLegacyApi?: boolean },
   ): Promise<Record<string, never>> {
-    await this.adminUsers.remove(id, Number(user.sub));
+    await this.adminUsers.remove(id, Number(user.sub), Boolean(req?.isLegacyApi));
     return {};
   }
 

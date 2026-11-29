@@ -1,11 +1,10 @@
 import type { SetRolePermissionsRequest } from '@drmayday/shared';
-import { ArrayNotEmpty, IsArray, IsDefined } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsDefined } from 'class-validator';
 import { IdRule } from '../../common/id.js';
 
 /**
- * POST /role_permissions — Sheet roleperm01. Mảng rỗng → 2001, phần tử không phải số nguyên → 2002,
- * vượt MAX_ID → 2003 (luật id chung, common/id.ts);
- * vai trò và các quyền tồn tại hay không do RolePermissionsService kiểm tra (2003).
+ * POST /role_permissions — Sheet roleperm01. Mảng rỗng → 2001 (legacy 1004), phần tử không phải số nguyên → 2002,
+ * vượt MAX_ID hoặc quá 100 phần tử → 2003 (luật id chung, common/id.ts).
  */
 export class SetRolePermissionsDto implements SetRolePermissionsRequest {
   @IsDefined()
@@ -15,6 +14,7 @@ export class SetRolePermissionsDto implements SetRolePermissionsRequest {
   @IsDefined()
   @IsArray()
   @ArrayNotEmpty()
+  @ArrayMaxSize(100)
   @IdRule({ each: true })
   permissions: number[];
 }

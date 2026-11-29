@@ -50,6 +50,19 @@ function isEmptyValue(value: unknown): boolean {
 /** Thứ tự ưu tiên: thiếu trường (2001) → sai kiểu (2002) → sai định dạng (2004/2005/2006) hoặc trạng thái đích (4009) → 2003. */
 export function codeForValidationError(error: ValidationError): Code {
   const constraints = Object.keys(error.constraints ?? {});
+  if (error.value === '' && constraints.includes('isIn') && !constraints.some((name) => MISSING_CONSTRAINTS.has(name))) {
+    return '2003';
+  }
+  if (
+    (error.value === '' || error.value === null) &&
+    error.target?.constructor?.name?.startsWith('Update')
+  ) {
+    return '2003';
+  }
+  if (Array.isArray(error.value) && error.value.length === 0) {
+    if (constraints.includes('arrayNotEmpty')) return '2003';
+    if (constraints.some((name) => TYPE_CONSTRAINTS.has(name))) return '2002';
+  }
   if (isEmptyValue(error.value)) return '2001';
   if (constraints.some((name) => MISSING_CONSTRAINTS.has(name))) return '2001';
   if (constraints.some((name) => TYPE_CONSTRAINTS.has(name))) return '2002';
@@ -77,6 +90,7 @@ export function createValidationPipe(): ValidationPipe {
   return new AppValidationPipe({
     whitelist: true,
     transform: true,
+    validationError: { target: true, value: true },
     exceptionFactory: validationErrorsToException,
   });
 }

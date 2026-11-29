@@ -9,11 +9,11 @@ import type {
   UpdateUserRequest,
 } from '@drmayday/shared';
 import { PasswordService } from '../auth/password.service.js';
-import { AppException, invalidReference } from '../common/app.exception.js';
+import { AppException, invalidReference, notFound } from '../common/app.exception.js';
 import { pageWindow, Paginated } from '../common/paginated.js';
 import { requireChanges } from '../common/require-changes.js';
 import { FacilitiesService } from '../facilities/facilities.service.js';
-import { PATIENT_ROLE_NAME } from '../roles/role-names.js';
+import { ADMIN_ROLE_NAME, PATIENT_ROLE_NAME } from '../roles/role-names.js';
 import { RolesRepository } from '../roles/roles.repository.js';
 import { assertFullNameNotBlank } from '../users/assert-full-name.js';
 import {
@@ -55,9 +55,10 @@ export class AdminUsersService {
    * Kiểm tra theo thứ tự: vai trò tồn tại (2003) → trùng số (3006). benh_nhan → nguoi + benhnhan +
    * taikhoan; vai trò khác → nguoi + taikhoan, chưa có nhanvien tới khi phân công (D5, MT-106).
    */
-  async create(dto: CreateUserRequest): Promise<CreateUserResponseData> {
+  async create(dto: CreateUserRequest, isLegacy = false): Promise<CreateUserResponseData> {
     const role = await this.roles.findById(dto.role_id);
-    if (!role) throw invalidReference('role_id');
+    if (!role) throw isLegacy ? notFound() : invalidReference('role_id');
+    if (isLegacy && role.name === ADMIN_ROLE_NAME) throw invalidReference('role_id');
     if (await this.users.loginExists(dto.phone)) throw new AppException('3006');
     const user = await this.users.create(
       {
@@ -75,30 +76,39 @@ export class AdminUsersService {
 
   /**
    * Kiểm tra theo thứ tự: ít nhất 1 trường (2001) → full_name không trống (2003) → tồn tại (3007) →
-   * admin không tự khoá, không tự đổi vai trò (2003) → vai trò mới tồn tại và cùng nhóm (2003, MT-65).
+   * admin không tự khoá, không tự đổi vai trò (2003 / legacy 3101) → vai trò mới tồn tại và cùng nhóm (2003, MT-65).
    * Đổi vai trò, khoá, mở khoá làm mọi token cũ của người đó bị từ chối (spec A, mục 6.2).
    */
   async update(
     userId: number,
     dto: UpdateUserRequest,
     currentUserId: number,
+    isLegacy = false,
   ): Promise<AdminUserDetailData> {
     requireChanges(dto);
     assertFullNameNotBlank(dto.full_name);
     const user = await this.findUser(userId);
     const roleChanged = dto.role_id !== undefined && dto.role_id !== user.roleId;
     if (userId === currentUserId && (dto.is_active === 0 || roleChanged)) {
-      throw new AppException('2003', { field: 'id' });
+      throw isLegacy ? new AppException('3101') : new AppException('2003', { field: 'id' });
     }
-    if (dto.role_id !== undefined) await this.assertSameGroupRole(user, dto.role_id);
+    if (dto.role_id !== undefined) await this.assertSameGroupRole(user, dto.role_id, isLegacy);
     const updated = await this.users.update(userId, dto);
     if (!updated) throw new AppException('3007');
     return toAdminUserDetail(requireShape(updated, this.logger));
   }
 
-  /** Tự xoá → 2003; không có tài khoản → 3007; còn dữ liệu tham chiếu → 2003 (409) (D6, MT-107). */
-  async remove(userId: number, currentUserId: number): Promise<void> {
-    if (userId === currentUserId) throw new AppException('2003', { field: 'id' });
+  /** Tự xoá → 2003 (legacy 3101); không có tài khoản → 3007; xoá admin cuối cùng → 3101. */
+  async remove(userId: number, currentUserId: number, isLegacy = false): Promise<void> {
+    if (userId === currentUserId) {
+      throw isLegacy ? new AppException('3101') : new AppException('2003', { field: 'id' });
+    }
+    const target = await this.users.findById(userId);
+    if (!target) throw new AppException('3007');
+    if (target.roleName === ADMIN_ROLE_NAME) {
+      const admins = await this.users.listPage({ roleId: target.roleId }, { skip: 0, take: 2 });
+      if (admins.total <= 1) throw new AppException('3101');
+    }
     if (!(await this.users.delete(userId))) throw new AppException('3007');
   }
 
@@ -119,9 +129,14 @@ export class AdminUsersService {
   }
 
   /** Chỉ đổi vai trò trong cùng nhóm: bệnh nhân ↔ benh_nhan, nhân viên ↔ vai trò khác (MT-65). */
-  private async assertSameGroupRole(user: ShapedUser, roleId: number): Promise<void> {
+  private async assertSameGroupRole(
+    user: ShapedUser,
+    roleId: number,
+    isLegacy = false,
+  ): Promise<void> {
     const role = await this.roles.findById(roleId);
-    if (!role || (role.name === PATIENT_ROLE_NAME) !== (user.shape === 'patient')) {
+    if (!role) throw isLegacy ? notFound() : invalidReference('role_id');
+    if ((role.name === PATIENT_ROLE_NAME) !== (user.shape === 'patient')) {
       throw invalidReference('role_id');
     }
   }

@@ -43,9 +43,23 @@ export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix(prefix);
 
   // Tương thích mayday-test: chuyển tiếp /api/* (không có /v1/) sang /api/v1/* và ánh xạ route legacy
-  app.use((req: LegacyRequest, _res: Response, next: NextFunction) => {
+  app.use((req: LegacyRequest, res: Response, next: NextFunction) => {
     if (typeof req.url === 'string' && req.url.startsWith('/api/') && !req.url.startsWith('/api/v1/')) {
       req.isLegacyApi = true;
+      const ct = req.headers['content-type'];
+      const cl = req.headers['content-length'];
+      const isUpload = req.url.startsWith('/api/image-attachments/upload');
+      if (
+        !isUpload &&
+        (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') &&
+        cl !== '0' &&
+        typeof ct === 'string' &&
+        ct.trim() !== '' &&
+        !ct.toLowerCase().includes('application/json')
+      ) {
+        res.status(400).json({ code: '1003', message: 'Request body invalid' });
+        return;
+      }
       req.url = req.url.replace(/^\/api\//, '/api/v1/');
       if (req.url === '/api/v1/auth/create-staff' || req.url.startsWith('/api/v1/auth/create-staff?')) {
         req.url = req.url.replace('/api/v1/auth/create-staff', '/api/v1/auth/admin/create-staff');
@@ -62,11 +76,8 @@ export function configureApp(app: INestApplication): void {
           /^\/api\/v1\/role_permissions\/role\/([^/?]+)\/permission\/([^/?]+)/,
           '/api/v1/role_permissions/$1/$2',
         );
-      } else if (req.method === 'GET' && /^\/api\/v1\/medical_records\/patients\/[^/?]+(\?.*)?$/.test(req.url)) {
-        req.url = req.url.replace(
-          /^\/api\/v1\/medical_records\/patients\/([^/?]+)(\?.*)?$/,
-          '/api/v1/medical_records/patients/$1/history$2',
-        );
+      } else if (/^\/api\/v1\/medical_records(?:\/|\?|$)/.test(req.url)) {
+        req.url = req.url.replace(/^\/api\/v1\/medical_records/, '/api/v1/legacy-w6/medical_records');
       } else if (/^\/api\/v1\/(departments|rooms|templates)(?:\/|\?|$)/.test(req.url)) {
         req.url = req.url.replace(/^\/api\/v1\/(departments|rooms|templates)/, '/api/v1/legacy-w4/$1');
       }

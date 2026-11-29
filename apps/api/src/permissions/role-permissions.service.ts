@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { RolePermissionData } from '@drmayday/shared';
-import { invalidReference, notFound } from '../common/app.exception.js';
+import { AppException, invalidReference, notFound } from '../common/app.exception.js';
+import { ADMIN_ROLE_NAME } from '../roles/role-names.js';
 import { RolesRepository } from '../roles/roles.repository.js';
 import type { SetRolePermissionsDto } from './dto/set-role-permissions.dto.js';
 import { PermissionCache } from './permission-cache.js';
@@ -20,11 +21,13 @@ export class RolePermissionsService {
    * Vai trò hoặc một quyền nào đó không tồn tại → 2003. Quyền đã gán thì bỏ qua (test case slide 38).
    * `assignedBy`: người gọi, ghi vào `ma_nguoi_gan` (D15).
    */
-  async assign(dto: SetRolePermissionsDto, assignedBy: number): Promise<void> {
-    if (!(await this.roles.findById(dto.role_id))) throw invalidReference('role_id');
+  async assign(dto: SetRolePermissionsDto, assignedBy: number, isLegacy = false): Promise<void> {
+    if (!(await this.roles.findById(dto.role_id))) {
+      throw isLegacy ? notFound() : invalidReference('role_id');
+    }
     const permissionIds = [...new Set(dto.permissions)];
     if ((await this.permissions.countExisting(permissionIds)) !== permissionIds.length) {
-      throw invalidReference('permissions');
+      throw isLegacy ? notFound() : invalidReference('permissions');
     }
     await this.permissions.grant(dto.role_id, permissionIds, assignedBy);
     this.cache.invalidate();
@@ -36,8 +39,12 @@ export class RolePermissionsService {
     return (await this.permissions.findGranted(roleId)).map(toRolePermissionData);
   }
 
-  /** Vai trò chưa được gán quyền này → 2003 (404). */
-  async revoke(roleId: number, permissionId: number): Promise<void> {
+  /** Vai trò chưa được gán quyền này → 2003 (404). Quyền của admin được bảo vệ (3101). */
+  async revoke(roleId: number, permissionId: number, isLegacy = false): Promise<void> {
+    if (isLegacy) {
+      const role = await this.roles.findById(roleId);
+      if (role?.name === ADMIN_ROLE_NAME) throw new AppException('3101');
+    }
     if (!(await this.permissions.revoke(roleId, permissionId))) throw notFound();
     this.cache.invalidate();
   }

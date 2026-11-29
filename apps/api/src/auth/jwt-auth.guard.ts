@@ -50,7 +50,9 @@ export class JwtAuthGuard implements CanActivate {
       throw new AppException(expired ? '3002' : '3001');
     }
 
-    if (this.denylist.has(user.jti)) throw new AppException('3001');
+    if (this.denylist.has(user.jti) || this.denylist.isUserTokenRevoked(Number(user.sub), user.jti)) {
+      throw new AppException('3001');
+    }
     request.user = { ...user, role_id: await this.currentRoleId(user) };
     return true;
   }
@@ -62,8 +64,11 @@ export class JwtAuthGuard implements CanActivate {
   private async currentRoleId(token: VerifiedJwt): Promise<string> {
     const account = await this.users.findSessionAccount(Number(token.sub));
     if (account === undefined) return token.role_id;
-    if (account === null || !account.isActive || isRevokedBy(token.iat, account.updatedAt)) {
+    if (account === null || isRevokedBy(token.iat, account.updatedAt)) {
       throw new AppException('3001');
+    }
+    if (!account.isActive) {
+      throw new AppException('3101');
     }
     return String(account.roleId);
   }

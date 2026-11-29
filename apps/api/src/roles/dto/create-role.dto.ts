@@ -13,7 +13,7 @@ export class CreateRoleDto implements CreateRoleRequest {
   @IsString()
   @IsNotEmpty()
   @MaxLength(FIELD_LIMITS.role_name)
-  @Matches(/\S/)
+  @Matches(/^[a-z][a-z0-9_]*$/)
   name: string;
 
   @IsOptional()
@@ -26,4 +26,7 @@ export class CreateRoleDto implements CreateRoleRequest {
   @IsString()
   @MaxLength(DESCRIPTION_MAX_LENGTH)
   description?: string;
+
+  @IsOptional()
+  parent_role_id?: unknown;
 }
