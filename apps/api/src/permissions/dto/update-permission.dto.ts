@@ -5,13 +5,13 @@ import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf } from
 export class UpdatePermissionDto implements UpdatePermissionRequest {
   @ValidateIf((_dto, value) => value !== undefined) // khác @IsOptional: name null không hợp lệ
   @IsString()
-  @IsNotEmpty()
   @MaxLength(FIELD_LIMITS.permission_name)
-  @Matches(/\S/) // khớp ck_quyen_han_ten
+  @Matches(/^[a-z][a-z0-9_.:-]*$/)
   name?: string;
 
   @IsOptional() // null xoá mô tả
   @IsString()
   @MaxLength(255) // quyenhan.mo_ta TEXT: giữ giới hạn API
+  @Matches(/^[^<>]*$/)
   description?: string | null;
 }

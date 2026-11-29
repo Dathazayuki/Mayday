@@ -7,11 +7,12 @@ export class CreatePermissionDto implements CreatePermissionRequest {
   @IsString()
   @IsNotEmpty()
   @MaxLength(FIELD_LIMITS.permission_name)
-  @Matches(/\S/) // khớp ck_quyen_han_ten
+  @Matches(/^[a-z][a-z0-9_.:-]*$/)
   name: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(255) // quyenhan.mo_ta TEXT: giữ giới hạn API
+  @Matches(/^[^<>]*$/)
   description?: string;
 }

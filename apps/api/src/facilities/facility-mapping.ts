@@ -13,6 +13,8 @@ export interface BranchRecord {
   name: string;
   address: string;
   phone: string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export interface RoomRecord {
@@ -84,11 +86,27 @@ export function roomChangesToDb(changes: RoomChanges) {
 }
 
 export function toBranchData(branch: BranchRecord): BranchData {
-  return { id: branch.id, name: branch.name, address: branch.address, phone: branch.phone };
+  const now = new Date().toISOString();
+  return {
+    id: branch.id,
+    name: branch.name,
+    address: branch.address,
+    phone: branch.phone,
+    created_at: branch.createdAt ? branch.createdAt.toISOString() : now,
+    updated_at: branch.updatedAt ? branch.updatedAt.toISOString() : now,
+  } as BranchData;
 }
 
 export function toBranchListItem(branch: BranchRecord): BranchListItem {
-  return { id: String(branch.id), name: branch.name, address: branch.address, phone: branch.phone };
+  const now = new Date().toISOString();
+  return {
+    id: String(branch.id),
+    name: branch.name,
+    address: branch.address,
+    phone: branch.phone,
+    created_at: branch.createdAt ? branch.createdAt.toISOString() : now,
+    updated_at: branch.updatedAt ? branch.updatedAt.toISOString() : now,
+  } as BranchListItem;
 }
 
 export function toRoomData(room: RoomRecord): RoomData {

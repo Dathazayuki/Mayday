@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { RoleData } from '@drmayday/shared';
 import { ResponseCode } from '../common/response-code.decorator.js';
@@ -18,12 +18,15 @@ export class RolesController {
 
   @Post()
   @ResponseCode('1001')
-  create(@Body() dto: CreateRoleDto): Promise<RoleData> {
-    return this.roles.create(dto);
+  create(
+    @Body() dto: CreateRoleDto,
+    @Req() req: { isLegacyApi?: boolean },
+  ): Promise<RoleData> {
+    return this.roles.create(dto, Boolean(req?.isLegacyApi));
   }
 
   @Get()
-  list(): Promise<RoleData[]> {
-    return this.roles.list();
+  list(@Req() req: { isLegacyApi?: boolean }): Promise<RoleData[]> {
+    return this.roles.list(Boolean(req?.isLegacyApi));
   }
 }

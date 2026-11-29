@@ -17,13 +17,13 @@ export class PermissionsService {
   ) {}
 
   /** Trùng tên → 2003 (409, PermissionsRepository). */
-  async create(dto: CreatePermissionDto): Promise<PermissionSummary> {
+  async create(dto: CreatePermissionDto): Promise<PermissionData> {
     const permission = await this.permissions.create({
       name: dto.name,
       description: dto.description ?? null,
     });
     this.cache.invalidate();
-    return toPermissionSummary(permission);
+    return toPermissionData(permission);
   }
 
   async list(): Promise<PermissionData[]> {

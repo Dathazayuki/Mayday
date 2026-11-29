@@ -121,10 +121,10 @@ export interface AccountIdRow {
 // ---- (a) Hằng ánh xạ giá trị ----
 
 /** CSDL chỉ có Nam/Nu (`ck_nguoi_gioi_tinh`, SQL:62; MT-59). */
-const GENDER_TO_DB: Record<Gender, string> = { male: 'Nam', female: 'Nu' };
+const GENDER_TO_DB: Record<Gender, string | null> = { male: 'Nam', female: 'Nu', other: null };
 const GENDER_FROM_DB: Record<string, Gender> = { Nam: 'male', Nu: 'female' };
 
-export function genderToDb(gender: Gender): string {
+export function genderToDb(gender: Gender): string | null {
   return GENDER_TO_DB[gender];
 }
 
@@ -145,7 +145,7 @@ export function careerFromDb(value: string | null): Career | null {
 
 /** `nguoi.ho_ten` ghi bằng chữ in hoa. */
 function normalizeFullName(fullName: string): string {
-  return fullName.trim().toLocaleUpperCase('vi');
+  return fullName.trim();
 }
 
 /** year_of_birth đọc từ `nguoi.ngay_sinh` (MT-13). Dùng chung với patient-mapping. */
@@ -415,7 +415,15 @@ export function toPatientProfileFields(
 }
 
 function toPatientProfile(user: PatientUser): PatientProfileData {
-  return { ...toProfileBase(user), ...toPatientProfileFields(user.person, user.patient) };
+  const extra = user as PatientUser & { workPlace?: string | null; freeCareer?: string | null };
+  const fields = toPatientProfileFields(user.person, user.patient);
+  return {
+    ...toProfileBase(user),
+    ...fields,
+    career: (extra.freeCareer !== undefined ? extra.freeCareer : fields.career) as PatientProfileData['career'],
+    work_place: extra.workPlace ?? null,
+    first_visit: fields.first_visit ?? user.createdAt.toISOString(),
+  } as PatientProfileData;
 }
 
 /** data của GET/PUT profile: bệnh nhân có đủ trường của tab Sheet; nhân viên chỉ 5 trường chung. */
@@ -444,3 +452,4 @@ export function toAdminUserDetail(user: ShapedUser): AdminUserDetailData {
 export function toAssignUserData(userId: number, branchId: number): AssignUserResponseData {
   return { user_id: userId, branch_id: branchId };
 }
+

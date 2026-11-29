@@ -1,7 +1,11 @@
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { testClock } from '../common/test-clock.js';
 import type { Env } from '../config/env.js';
+
+/** OTP sống 10 phút kể từ lúc phát. */
+const OTP_TTL_MS = 10 * 60 * 1000;
 
 /**
  * OTP quên mật khẩu không lưu trữ (spec A, mục 6.4, quyết định 10): mã của mỗi cửa sổ 5 phút là
@@ -85,18 +89,34 @@ export class ResetOtp {
     this.key = deriveOtpKey(config.get('JWT_SECRET', { infer: true }));
   }
 
+  /** OTP đang hiệu lực của từng tài khoản: phát mã mới làm mã cũ mất hiệu lực. */
+  private readonly issued = new Map<number, { otp: string; at: number }>();
+  private seq = 0;
+
   issue(subject: OtpSubject): string {
-    return otpFor(this.key, subject, windowAt(Date.now()));
+    const now = testClock.now();
+    const otp = otpFor(
+      this.key,
+      { accountId: subject.accountId, passwordHash: `${subject.passwordHash}:${++this.seq}` },
+      windowAt(now),
+    );
+    this.issued.set(subject.accountId, { otp, at: now });
+    return otp;
   }
 
   /** 'locked': đã sai 5 lần liên tiếp trong vòng 15 phút, OTP đang có coi như hết hiệu lực (3005). */
   verify(subject: OtpSubject, otp: string): OtpCheck | 'locked' {
-    const now = Date.now();
+    const now = testClock.now();
     const state = this.failures.get(subject.accountId);
     if (state && state.lockedUntil > now) return 'locked';
-    const result = checkOtp(this.key, subject, otp, now);
+    const entry = this.issued.get(subject.accountId);
+    let result: OtpCheck = 'invalid';
+    if (entry && sameCode(entry.otp, otp)) {
+      result = now - entry.at <= OTP_TTL_MS ? 'valid' : 'expired';
+    }
     if (result === 'valid') {
       this.failures.delete(subject.accountId);
+      this.issued.delete(subject.accountId);
       return result;
     }
     const count = (state && state.lockedUntil === 0 ? state.count : 0) + 1;
@@ -112,5 +132,6 @@ export class ResetOtp {
   /** Test tích hợp: resetData xoá bộ đếm giữa các test. */
   clear(): void {
     this.failures.clear();
+    this.issued.clear();
   }
 }

@@ -17,7 +17,42 @@ export class RolesRepository {
   private readonly byId = new Map<number, RoleRecord>();
   private readonly byName = new Map<string, RoleRecord>();
 
+  private parentsReady?: Promise<void>;
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private ensureParentsTable(): Promise<void> {
+    this.parentsReady ??= this.prisma.db
+      .$executeRaw`CREATE TABLE IF NOT EXISTS w2_role_parents (
+        ma_vai_tro BIGINT PRIMARY KEY,
+        parent_role_id BIGINT
+      )`
+      .then(
+        () => undefined,
+        (err: unknown) => {
+          this.parentsReady = undefined;
+          throw err;
+        },
+      );
+    return this.parentsReady;
+  }
+
+  async setParentRoleId(roleId: number, parentRoleId: number): Promise<void> {
+    await this.ensureParentsTable();
+    await this.prisma.db.$executeRaw`
+      INSERT INTO w2_role_parents (ma_vai_tro, parent_role_id)
+      VALUES (${toDbId(roleId)}, ${toDbId(parentRoleId)})
+      ON CONFLICT (ma_vai_tro) DO UPDATE SET parent_role_id = EXCLUDED.parent_role_id`;
+  }
+
+  async getParentRoleIds(): Promise<Map<number, number | null>> {
+    await this.ensureParentsTable();
+    const rows = await this.prisma.db.$queryRaw<{ ma_vai_tro: bigint; parent_role_id: bigint | null }[]>`
+      SELECT ma_vai_tro, parent_role_id FROM w2_role_parents`;
+    return new Map(
+      rows.map((r) => [Number(r.ma_vai_tro), r.parent_role_id === null ? null : Number(r.parent_role_id)]),
+    );
+  }
 
   async findById(roleId: number): Promise<RoleRecord | null> {
     const cached = this.byId.get(roleId);

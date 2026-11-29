@@ -24,23 +24,28 @@ export class BranchesService {
   }
 
   async create(dto: CreateBranchRequest): Promise<BranchData> {
+    if (await this.facilities.branchNameExists(dto.name)) throw conflict();
     return toBranchData(await this.facilities.createBranch(dto));
   }
 
   async update(id: number, dto: UpdateBranchRequest): Promise<BranchData> {
     requireChanges(dto);
     await this.getOrThrow(id);
+    if (dto.name !== undefined && (await this.facilities.branchNameExists(dto.name, id))) {
+      throw conflict();
+    }
     return toBranchData(await this.facilities.updateBranch(id, dto));
   }
 
-  /** Còn phòng hoặc nhân viên của chi nhánh thì không xoá (2003, 409); kiểm tra trước, repository có hàng rào FK. */
+  /** Còn phòng, khoa hoặc nhân viên của chi nhánh thì không xoá (2003, 409); kiểm tra trước, repository có hàng rào FK. */
   async remove(id: number): Promise<void> {
     await this.getOrThrow(id);
-    const [rooms, staff] = await Promise.all([
+    const [rooms, staff, departments] = await Promise.all([
       this.facilities.countRooms(id),
       this.facilities.countStaff(id),
+      this.facilities.countDepartments(id),
     ]);
-    if (rooms > 0 || staff > 0) throw conflict();
+    if (rooms > 0 || staff > 0 || departments > 0) throw conflict();
     await this.facilities.deleteBranch(id);
   }
 
