@@ -31,6 +31,7 @@ export interface RefreshTokenResponseData {
   token: string;
   access_token: string;
   expired: number;
+  refresh_token?: string;
 }
 
 /** POST /api/v1/auth/reset-password. */

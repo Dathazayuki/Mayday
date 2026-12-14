@@ -36,14 +36,26 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  login(@Body() dto: LoginDto): Promise<LoginResponseData> {
-    return this.auth.login(dto);
+  login(
+    @Body() dto: LoginDto,
+    @Req() req?: { ip?: string; headers?: Record<string, string | string[] | undefined> },
+  ): Promise<LoginResponseData> {
+    const platform =
+      typeof req?.headers?.['x-client-platform'] === 'string'
+        ? req.headers['x-client-platform']
+        : undefined;
+    const deviceName =
+      typeof req?.headers?.['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
+    return this.auth.login(dto, { platform, deviceName, ip: req?.ip });
   }
 
   @Public()
   @Post('refresh-token')
-  refreshToken(@Body() dto: RefreshTokenDto): Promise<RefreshTokenResponseData> {
-    return this.auth.refreshToken(dto);
+  refreshToken(
+    @Body() dto: RefreshTokenDto,
+    @Req() req?: { ip?: string },
+  ): Promise<RefreshTokenResponseData> {
+    return this.auth.refreshToken(dto, req?.ip);
   }
 
   @ApiBearerAuth()

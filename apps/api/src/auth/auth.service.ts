@@ -153,7 +153,10 @@ export class AuthService {
    * Thứ tự: tồn tại (3007) → trang_thai_hoat_dong (3101, MT-61) → mật khẩu (3008). Vai trò nằm ở
    * taikhoan nên không còn 9901 khi thiếu bản ghi subtype. `iat` theo mốc thu hồi (D8).
    */
-  async login(dto: LoginDto): Promise<LoginResponseData> {
+  async login(
+    dto: LoginDto,
+    meta?: { platform?: string; deviceName?: string; ip?: string },
+  ): Promise<LoginResponseData> {
     const user = await this.users.findByLogin(dto.phone);
     if (!user) throw new AppException('3007');
     if (!user.isActive) throw new AppException('3101');
@@ -170,23 +173,31 @@ export class AuthService {
       throw new AppException('3008');
     }
     this.loginFailures.delete(lockKey);
+    const refreshToken = randomBytes(32).toString('hex');
+    let sessionId: number | undefined;
+    if (this.refreshTokens) {
+      const created = await this.refreshTokens.createSession({
+        userId: user.userId,
+        accountId: user.accountId,
+        rawToken: refreshToken,
+        platform: meta?.platform,
+        deviceName: meta?.deviceName,
+        ip: meta?.ip,
+        fallbackTtlMs: REFRESH_TOKEN_TTL_MS,
+      });
+      sessionId = created.sessionId;
+    }
     const payload: SignedJwtPayload = {
       sub: String(user.userId),
       role_id: String(user.roleId),
       jti: randomUUID(),
+      ...(sessionId !== undefined ? { sid: String(sessionId) } : {}),
+      account_id: String(user.accountId),
       iat: issuedAtFor(Date.now(), user.accountUpdatedAt),
     };
     this.denylist.trackToken(payload.jti);
     const token = await this.jwt.signAsync(payload);
     const expired = this.accessTokenExpiresIn();
-    const refreshToken = randomBytes(32).toString('hex');
-    if (this.refreshTokens) {
-      await this.refreshTokens.saveForUser(
-        user.userId,
-        refreshToken,
-        new Date(testClock.now() + REFRESH_TOKEN_TTL_MS),
-      );
-    }
     return {
       token,
       access_token: token,
@@ -197,22 +208,38 @@ export class AuthService {
   }
 
   /**
-   * Cấp lại access_token từ refresh_token (SLIDE2 06/12/2026).
-   * Kiểm tra khớp bản ghi đang hoạt động trong DB, chưa hết hạn và chưa bị thu hồi; nếu không → 3001 (9998).
+   * Xoay vòng refresh_token qua hàm SQL chính thức `fn_lam_moi_refresh_token` (30_11_ver2)
+   * và cấp access_token mới kèm refresh_token mới. Mọi kết quả khác 'OK' → 3001 (9998).
    */
-  async refreshToken(dto: RefreshTokenDto): Promise<RefreshTokenResponseData> {
+  async refreshToken(dto: RefreshTokenDto, ip?: string): Promise<RefreshTokenResponseData> {
     if (!this.refreshTokens) throw new AppException('3001');
-    const stored = await this.refreshTokens.findValid(dto.refresh_token, new Date(testClock.now()));
-    if (!stored) throw new AppException('3001');
-    const user = await this.users.findById(stored.userId);
+    const newRefreshToken = randomBytes(32).toString('hex');
+    const rotated = await this.refreshTokens.rotateToken({
+      oldRawToken: dto.refresh_token,
+      newRawToken: newRefreshToken,
+      ip,
+      now: new Date(testClock.now()),
+    });
+    if (rotated.status !== 'OK' || !rotated.userId) throw new AppException('3001');
+
+    const user = await this.users.findById(rotated.userId);
     if (!user || !user.isActive) {
-      await this.refreshTokens.revokeForUser(stored.userId);
+      if (rotated.sessionId && rotated.accountId) {
+        await this.refreshTokens.revokeSession({
+          sessionId: rotated.sessionId,
+          accountId: rotated.accountId,
+          actorUserId: rotated.userId,
+          reason: 'DANG_XUAT',
+        });
+      }
       throw new AppException('3001');
     }
     const payload: SignedJwtPayload = {
       sub: String(user.userId),
       role_id: String(user.roleId),
       jti: randomUUID(),
+      ...(rotated.sessionId !== undefined ? { sid: String(rotated.sessionId) } : {}),
+      account_id: String(user.accountId),
       iat: issuedAtFor(Date.now(), user.accountUpdatedAt),
     };
     this.denylist.trackToken(payload.jti);
@@ -221,17 +248,32 @@ export class AuthService {
       token,
       access_token: token,
       expired: this.accessTokenExpiresIn(),
+      refresh_token: newRefreshToken,
     };
   }
 
-  /** Chặn jti của token hiện tại, thu hồi refresh_token và gỡ liên kết FCM token (SLIDE2 06/12/2026). */
+  /** Chặn jti của token hiện tại, thu hồi phiên qua `fn_thu_hoi_phien` và gỡ FCM token. */
   async logout(jwt: VerifiedJwt): Promise<void> {
     this.denylist.add(jwt.jti, jwt.exp * 1000);
     const userId = Number(jwt.sub);
-    if (this.refreshTokens && Number.isInteger(userId) && userId > 0) {
-      await this.refreshTokens.revokeForUser(userId);
-      await this.refreshTokens.deleteUserFcmTokens(userId);
+    if (!this.refreshTokens || !Number.isInteger(userId) || userId <= 0) return;
+    const sid = jwt.sid ? Number(jwt.sid) : NaN;
+    const accountId = jwt.account_id ? Number(jwt.account_id) : NaN;
+    if (Number.isInteger(sid) && sid > 0 && Number.isInteger(accountId) && accountId > 0) {
+      await this.refreshTokens.revokeSession({
+        sessionId: sid,
+        accountId,
+        actorUserId: userId,
+        reason: 'DANG_XUAT',
+      });
+    } else if (Number.isInteger(accountId) && accountId > 0) {
+      await this.refreshTokens.revokeAllSessions({
+        accountId,
+        actorUserId: userId,
+        reason: 'DANG_XUAT',
+      });
     }
+    await this.refreshTokens.deleteUserFcmTokens(userId);
   }
 
   /**
@@ -261,7 +303,11 @@ export class AuthService {
     if (check === 'expired' || check === 'locked') throw new AppException('3005');
     const passwordHash = await this.passwords.hash(dto.new_password);
     this.denylist.revokeUser(user.userId);
-    await this.refreshTokens?.revokeForUser(user.userId);
+    await this.refreshTokens?.revokeAllSessions({
+      accountId: user.accountId,
+      actorUserId: user.userId,
+      reason: 'DANG_XUAT',
+    });
     await this.users.updatePasswordHash(user.userId, passwordHash);
   }
 
@@ -286,7 +332,11 @@ export class AuthService {
     const passwordHash = await this.passwords.hash(dto.new_password);
     this.denylist.add(jwt.jti, jwt.exp * 1000);
     this.denylist.revokeUser(userId);
-    await this.refreshTokens?.revokeForUser(userId);
+    await this.refreshTokens?.revokeAllSessions({
+      accountId: user.accountId,
+      actorUserId: userId,
+      reason: 'DANG_XUAT',
+    });
     await this.users.updatePasswordHash(userId, passwordHash);
   }
 

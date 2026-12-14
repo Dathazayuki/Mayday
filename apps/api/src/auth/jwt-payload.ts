@@ -1,8 +1,10 @@
-/** Nội dung access token do login ký; jti dùng cho TokenDenylist khi đăng xuất. */
+/** Nội dung access token do login ký; jti dùng cho TokenDenylist, sid trỏ tới phiendangnhap.ma_phien_dang_nhap. */
 export interface JwtPayload {
   sub: string;
   role_id: string;
   jti: string;
+  sid?: string;
+  account_id?: string;
 }
 
 /** Payload lúc ký: `iat` tính theo mốc thu hồi (D8); jsonwebtoken tính `exp` từ `iat` này. */

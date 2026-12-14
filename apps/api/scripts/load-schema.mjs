@@ -9,7 +9,7 @@ import pg from 'pg';
 import { isEntryPoint } from './entry-point.mjs';
 
 export const SQL_PATH = fileURLToPath(
-  new URL('../prisma/vendor/mayday-database/final_restructured.sql', import.meta.url),
+  new URL('../prisma/vendor/mayday-database/30_11_ver2/New_restructured.sql', import.meta.url),
 );
 
 /** Host của CSDL trên máy này; `[::1]` là dạng `URL.hostname` trả về cho IPv6 (D2). */
