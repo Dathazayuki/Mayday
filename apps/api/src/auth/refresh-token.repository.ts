@@ -302,16 +302,12 @@ export class RefreshTokenRepository {
   /** Xóa liên kết FCM token của người dùng khi đăng xuất (SLIDE2 06/12/2026). */
   async deleteUserFcmTokens(userId: number): Promise<void> {
     if (!this.hasDb() || !this.prisma) return;
+    const rows = await this.prisma.db.$queryRaw<{ exists: boolean }[]>`
+      SELECT to_regclass('public.user_fcm_tokens') IS NOT NULL AS exists
+    `;
+    if (!rows[0]?.exists) return;
     await this.prisma.db.$executeRaw`
-      DO $$
-      BEGIN
-        IF EXISTS (
-          SELECT 1 FROM information_schema.tables
-          WHERE table_schema = 'public' AND table_name = 'user_fcm_tokens'
-        ) THEN
-          DELETE FROM user_fcm_tokens WHERE user_id = ${BigInt(userId)};
-        END IF;
-      END $$;
+      DELETE FROM public.user_fcm_tokens WHERE user_id = ${BigInt(userId)}
     `;
   }
 

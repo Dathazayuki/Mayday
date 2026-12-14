@@ -20,6 +20,7 @@ import {
 } from '../src/permissions/app-permissions.js';
 import { fromDbId, toDbId } from '../src/prisma/db-id.js';
 import { findAccountIdByLogin } from '../src/users/users.repository.js';
+import { seedExtendedDemoData, type ExtendedSeedResult } from './seed-extended.js';
 
 /**
  * Seed (spec A, mục 3.6; spec B, mục 7.4, 10). Dữ liệu tham chiếu (quyền) chạy ở mọi môi trường trên máy
@@ -61,6 +62,7 @@ export interface DevSeedResult extends DevFacilities {
   grantsCreated: number;
   /** Seed lâm sàng (spec B, mục 10); null khi bỏ qua vì không có SEED_SAMPLE_PASSWORD. */
   clinical: ClinicalSeedResult | null;
+  extended?: ExtendedSeedResult;
 }
 
 /** Số vừa ghi của seed lâm sàng (spec B, mục 10.3). */
@@ -587,7 +589,8 @@ export async function seedDevData(
   const clinical = opts.samplePassword
     ? await seedDevClinical(prisma, facilities.roomIds, opts.now)
     : null;
-  return { ...facilities, adminId, sampleAccounts, grantsCreated, clinical };
+  const extended = await seedExtendedDemoData(prisma, facilities.branchId, adminId);
+  return { ...facilities, adminId, sampleAccounts, grantsCreated, clinical, extended };
 }
 
 if (isEntryPoint(import.meta.url)) {

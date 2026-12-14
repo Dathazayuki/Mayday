@@ -266,7 +266,7 @@ export class LegacyW9Repository {
       CREATE TABLE IF NOT EXISTS w9_image_attachments (
         attachment_id BIGSERIAL PRIMARY KEY,
         user_id BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-        medical_record_id BIGINT REFERENCES w6_medical_records(medical_record_id) ON DELETE SET NULL,
+        medical_record_id BIGINT,
         question_id VARCHAR(50),
         category VARCHAR(100),
         description TEXT,
@@ -279,6 +279,9 @@ export class LegacyW9Repository {
         created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`;
+    await db.$executeRaw`
+      ALTER TABLE w9_image_attachments
+      DROP CONSTRAINT IF EXISTS w9_image_attachments_medical_record_id_fkey`;
     await db.$executeRaw`
       CREATE TABLE IF NOT EXISTS w9_lesion_photos (
         photo_id BIGSERIAL PRIMARY KEY,
@@ -600,11 +603,20 @@ export class LegacyW9Repository {
     await this.ensureTables();
     const rows = await this.prisma.db.$queryRaw<{ medical_record_id: bigint; patient_id: bigint; status: string }[]>`
       SELECT medical_record_id, patient_id, status FROM w6_medical_records WHERE medical_record_id = ${BigInt(recordId)}`;
-    return rows[0]
+    if (rows[0]) {
+      return {
+        medical_record_id: Number(rows[0].medical_record_id),
+        patient_id: Number(rows[0].patient_id),
+        status: rows[0].status,
+      };
+    }
+    const realRows = await this.prisma.db.$queryRaw<{ ma_ho_so: bigint; ma_benh_nhan: bigint; trang_thai: string }[]>`
+      SELECT ma_ho_so, ma_benh_nhan, trang_thai FROM hosobenhan WHERE ma_ho_so = ${BigInt(recordId)} LIMIT 1`;
+    return realRows[0]
       ? {
-          medical_record_id: Number(rows[0].medical_record_id),
-          patient_id: Number(rows[0].patient_id),
-          status: rows[0].status,
+          medical_record_id: Number(realRows[0].ma_ho_so),
+          patient_id: Number(realRows[0].ma_benh_nhan),
+          status: realRows[0].trang_thai,
         }
       : null;
   }
@@ -628,10 +640,13 @@ export class LegacyW9Repository {
     const rows = await this.prisma.db.$queryRaw<
       { episode_id: bigint; medical_record_id: bigint; patient_id: bigint; status: string }[]
     >`
-      SELECT e.episode_id, e.medical_record_id, e.patient_id, r.status
+      SELECT e.episode_id, e.medical_record_id, e.patient_id,
+        COALESCE(r.status, h.trang_thai) AS status
       FROM w8_lesion_episodes e
-      JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
-      WHERE e.episode_id = ${BigInt(episodeId)}`;
+      LEFT JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
+      LEFT JOIN hosobenhan h ON h.ma_ho_so = e.medical_record_id
+      WHERE e.episode_id = ${BigInt(episodeId)}
+        AND (r.medical_record_id IS NOT NULL OR h.ma_ho_so IS NOT NULL)`;
     return rows[0]
       ? {
           episode_id: Number(rows[0].episode_id),
@@ -652,11 +667,14 @@ export class LegacyW9Repository {
     const rows = await this.prisma.db.$queryRaw<
       { lesion_location_id: bigint; episode_id: bigint; patient_id: bigint; status: string }[]
     >`
-      SELECT l.lesion_location_id, l.episode_id, e.patient_id, r.status
+      SELECT l.lesion_location_id, l.episode_id, e.patient_id,
+        COALESCE(r.status, h.trang_thai) AS status
       FROM w8_lesion_locations l
       JOIN w8_lesion_episodes e ON e.episode_id = l.episode_id
-      JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
-      WHERE l.lesion_location_id = ${BigInt(locationId)}`;
+      LEFT JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
+      LEFT JOIN hosobenhan h ON h.ma_ho_so = e.medical_record_id
+      WHERE l.lesion_location_id = ${BigInt(locationId)}
+        AND (r.medical_record_id IS NOT NULL OR h.ma_ho_so IS NOT NULL)`;
     return rows[0]
       ? {
           lesion_location_id: Number(rows[0].lesion_location_id),

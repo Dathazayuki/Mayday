@@ -13,8 +13,12 @@ export function subscribeUnauthenticated(listener: Listener): () => void {
   };
 }
 
+export function notifyUnauthenticated(): void {
+  unauthenticatedListeners.forEach((listener) => listener());
+}
+
 export const apiClient = createApiClient({
   baseUrl: API_BASE_URL,
   getToken: async () => (await loadSession())?.token,
-  onUnauthenticated: () => unauthenticatedListeners.forEach((listener) => listener()),
+  onUnauthenticated: notifyUnauthenticated,
 });
