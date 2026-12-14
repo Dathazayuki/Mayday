@@ -35,7 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (input: LoginRequest) => {
     const data = await apiClient.post<LoginResponseData>('/auth/login', input);
-    const next = { token: data.token, user: data.user_info };
+    const next: StoredSession = {
+      token: data.token,
+      refreshToken: data.refresh_token,
+      user: data.user_info,
+    };
     authStorage.save(next);
     setSession(next);
   }, []);

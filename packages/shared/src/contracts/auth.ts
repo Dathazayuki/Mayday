@@ -16,7 +16,28 @@ export interface LoginUserInfo {
 
 export interface LoginResponseData {
   token: string;
+  access_token?: string;
+  expired?: number;
+  refresh_token?: string;
   user_info: LoginUserInfo;
+}
+
+/** POST /api/v1/auth/refresh-token — SLIDE2 (cập nhật 06/12/2026). */
+export interface RefreshTokenRequest {
+  refresh_token: string;
+}
+
+export interface RefreshTokenResponseData {
+  token: string;
+  access_token: string;
+  expired: number;
+}
+
+/** POST /api/v1/auth/reset-password. */
+export interface ResetPasswordRequest {
+  phone: string;
+  otp: string;
+  new_password: string;
 }
 
 /** POST /api/v1/auth/signup — Sheet tab "1.1 signup". */

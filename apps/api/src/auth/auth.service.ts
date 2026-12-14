@@ -1,13 +1,16 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type {
   CreateStaffResponseData,
   LoginResponseData,
+  RefreshTokenResponseData,
   SignupResponseData,
 } from '@drmayday/shared';
 import { AppException, invalidReference, notFound } from '../common/app.exception.js';
 import { testClock } from '../common/test-clock.js';
+import type { Env } from '../config/env.js';
 import { FacilitiesService } from '../facilities/facilities.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requirePatientRoleId } from '../roles/patient-role.js';
@@ -24,11 +27,13 @@ import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { CreateStaffDto } from './dto/create-staff.dto.js';
 import type { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
+import type { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import type { ResetPasswordDto } from './dto/reset-password.dto.js';
 import type { SignupDto } from './dto/signup.dto.js';
 import type { SignedJwtPayload, VerifiedJwt } from './jwt-payload.js';
 import { OtpSender } from './otp-sender.js';
 import { PasswordService } from './password.service.js';
+import { RefreshTokenRepository } from './refresh-token.repository.js';
 import { ResetOtp } from './reset-otp.js';
 import { issuedAtFor } from './revocation.js';
 import { TokenDenylist } from './token-denylist.js';
@@ -38,6 +43,8 @@ const LOGIN_MAX_FAILURES = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const OTP_REQUEST_LIMIT = 5;
 const OTP_REQUEST_WINDOW_MS = 60 * 60 * 1000;
+const DEFAULT_ACCESS_EXPIRES_IN = 86400;
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Xác thực và tài khoản (Sheet tab 1.1–1.6, spec A, mục 5.3, 6). */
 @Injectable()
@@ -56,6 +63,8 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly otpSender: OtpSender,
     @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly refreshTokens?: RefreshTokenRepository,
+    @Optional() private readonly config?: ConfigService<Env, true>,
   ) {}
 
   /** Bệnh nhân = nguoi + benhnhan + taikhoan vai trò benh_nhan, một nested create. Số đã có tài khoản → 3006. */
@@ -168,12 +177,61 @@ export class AuthService {
       iat: issuedAtFor(Date.now(), user.accountUpdatedAt),
     };
     this.denylist.trackToken(payload.jti);
-    return { token: await this.jwt.signAsync(payload), user_info: toLoginUserInfo(user) };
+    const token = await this.jwt.signAsync(payload);
+    const expired = this.accessTokenExpiresIn();
+    const refreshToken = randomBytes(32).toString('hex');
+    if (this.refreshTokens) {
+      await this.refreshTokens.saveForUser(
+        user.userId,
+        refreshToken,
+        new Date(testClock.now() + REFRESH_TOKEN_TTL_MS),
+      );
+    }
+    return {
+      token,
+      access_token: token,
+      expired,
+      refresh_token: refreshToken,
+      user_info: toLoginUserInfo(user),
+    };
   }
 
-  /** Chặn jti của token hiện tại tới lúc hết hạn (spec A, mục 6.3). Không chạm CSDL. */
+  /**
+   * Cấp lại access_token từ refresh_token (SLIDE2 06/12/2026).
+   * Kiểm tra khớp bản ghi đang hoạt động trong DB, chưa hết hạn và chưa bị thu hồi; nếu không → 3001 (9998).
+   */
+  async refreshToken(dto: RefreshTokenDto): Promise<RefreshTokenResponseData> {
+    if (!this.refreshTokens) throw new AppException('3001');
+    const stored = await this.refreshTokens.findValid(dto.refresh_token, new Date(testClock.now()));
+    if (!stored) throw new AppException('3001');
+    const user = await this.users.findById(stored.userId);
+    if (!user || !user.isActive) {
+      await this.refreshTokens.revokeForUser(stored.userId);
+      throw new AppException('3001');
+    }
+    const payload: SignedJwtPayload = {
+      sub: String(user.userId),
+      role_id: String(user.roleId),
+      jti: randomUUID(),
+      iat: issuedAtFor(Date.now(), user.accountUpdatedAt),
+    };
+    this.denylist.trackToken(payload.jti);
+    const token = await this.jwt.signAsync(payload);
+    return {
+      token,
+      access_token: token,
+      expired: this.accessTokenExpiresIn(),
+    };
+  }
+
+  /** Chặn jti của token hiện tại, thu hồi refresh_token và gỡ liên kết FCM token (SLIDE2 06/12/2026). */
   async logout(jwt: VerifiedJwt): Promise<void> {
     this.denylist.add(jwt.jti, jwt.exp * 1000);
+    const userId = Number(jwt.sub);
+    if (this.refreshTokens && Number.isInteger(userId) && userId > 0) {
+      await this.refreshTokens.revokeForUser(userId);
+      await this.refreshTokens.deleteUserFcmTokens(userId);
+    }
   }
 
   /**
@@ -203,6 +261,7 @@ export class AuthService {
     if (check === 'expired' || check === 'locked') throw new AppException('3005');
     const passwordHash = await this.passwords.hash(dto.new_password);
     this.denylist.revokeUser(user.userId);
+    await this.refreshTokens?.revokeForUser(user.userId);
     await this.users.updatePasswordHash(user.userId, passwordHash);
   }
 
@@ -227,6 +286,7 @@ export class AuthService {
     const passwordHash = await this.passwords.hash(dto.new_password);
     this.denylist.add(jwt.jti, jwt.exp * 1000);
     this.denylist.revokeUser(userId);
+    await this.refreshTokens?.revokeForUser(userId);
     await this.users.updatePasswordHash(userId, passwordHash);
   }
 
@@ -248,6 +308,11 @@ export class AuthService {
     this.otpRequests.clear();
     this.resetOtp.clear();
     this.denylist.clear();
+    this.refreshTokens?.clearMemory();
+  }
+
+  private accessTokenExpiresIn(): number {
+    return this.config?.get('JWT_EXPIRES_IN', { infer: true }) ?? DEFAULT_ACCESS_EXPIRES_IN;
   }
 
   private async newAccount(dto: SignupDto, roleId: number): Promise<NewAccount> {

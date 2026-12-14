@@ -14,6 +14,7 @@ import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { DevLogOtpSender, OtpSender } from './otp-sender.js';
 import { PasswordService } from './password.service.js';
+import { RefreshTokenRepository } from './refresh-token.repository.js';
 import { ResetOtp } from './reset-otp.js';
 import { TokenDenylist } from './token-denylist.js';
 
@@ -36,6 +37,7 @@ import { TokenDenylist } from './token-denylist.js';
   providers: [
     AuthService,
     PasswordService,
+    RefreshTokenRepository,
     TokenDenylist,
     ResetOtp,
     // Chưa có kênh gửi OTP thật (MT-16): bản dev ghi log, production trả 9903.

@@ -7,9 +7,9 @@ import {
 } from './options.js';
 
 describe('GENDER_VALUES', () => {
-  it('chỉ male, female: CSDL chỉ có Nam/Nu (MT-59)', () => {
-    expect(GENDER_VALUES).toEqual(['male', 'female']);
-    expect(GENDER_OPTIONS.map((option) => option.label)).toEqual(['Nam', 'Nữ']);
+  it('gồm male, female, other', () => {
+    expect(GENDER_VALUES).toEqual(['male', 'female', 'other']);
+    expect(GENDER_OPTIONS.map((option) => option.label)).toEqual(['Nam', 'Nữ', 'Khác']);
   });
 
   it('mọi option có label khác rỗng', () => {

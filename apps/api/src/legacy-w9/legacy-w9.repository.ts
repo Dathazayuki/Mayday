@@ -192,7 +192,12 @@ export class LegacyW9Repository {
 
   async ensureTables(): Promise<void> {
     if (!this.ready) {
-      this.ready = this.createTables().catch((err: unknown) => {
+      this.ready = this.createTables().catch(async (err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes('pg_type_typname_nsp_index') || msg.includes('23505')) {
+          await this.createTables();
+          return;
+        }
         this.ready = undefined;
         throw err;
       });

@@ -4,9 +4,13 @@ import {
   type LabResultRequestData,
   type MedicalRecordData,
 } from '@drmayday/shared';
-import { Button, Space, Typography } from 'antd';
+import { Button, Form, Input, Modal, Space, Typography } from 'antd';
 import { useState } from 'react';
-import { useCreateLabRequest, useLabResults } from '../../clinical/labs-api';
+import {
+  useCreateLabRequest,
+  useLabResults,
+  useSubmitLabResult,
+} from '../../clinical/labs-api';
 import { buildLabRequest, type LabRequestFormValues } from '../../clinical/request-builders';
 import { canExamine } from '../../clinical/record-state';
 import { ItemList } from '../../components/ItemList';
@@ -28,7 +32,17 @@ const LAB_STATUS_TONES: Record<LabRequestStatus, StatusTone> = {
   completed: 'green',
 };
 
-function LabRequestItem({ request }: { request: LabResultRequestData }) {
+type LabItem = LabResultRequestData['items'][number];
+
+function LabRequestItem({
+  request,
+  canEditResult,
+  onEditResult,
+}: {
+  request: LabResultRequestData;
+  canEditResult: boolean;
+  onEditResult: (item: LabItem) => void;
+}) {
   return (
     <>
       <Space orientation="vertical" size={4} style={{ width: '100%' }}>
@@ -42,8 +56,20 @@ function LabRequestItem({ request }: { request: LabResultRequestData }) {
         <ul style={{ margin: 0, paddingLeft: 20 }}>
           {request.items.map((item) => (
             <li key={item.id}>
-              {item.test_name}: {item.result_value ?? 'Chưa có kết quả'}
-              {item.result_note && ` (${item.result_note})`}
+              <span>
+                {item.test_name}: {item.result_value ?? 'Chưa có kết quả'}
+                {item.result_note && ` (${item.result_note})`}
+              </span>
+              {canEditResult && (
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => onEditResult(item)}
+                  style={{ paddingInline: 6 }}
+                >
+                  {item.result_value ? 'Sửa kết quả' : 'Nhập kết quả'}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -56,9 +82,13 @@ function LabRequestItem({ request }: { request: LabResultRequestData }) {
 export function LabPanel({ record }: { record: MedicalRecordData }) {
   const recordId = record.medical_record_id;
   const [open, setOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<LabItem | null>(null);
+  const [resultForm] = Form.useForm<{ result_value: string; result_note?: string }>();
   const labs = useLabResults(recordId);
   const create = useCreateLabRequest();
+  const submitResult = useSubmitLabResult();
   const run = useRunAction();
+  const editable = canExamine(record);
 
   async function handleSubmit(values: LabRequestFormValues) {
     const ok = await run(
@@ -68,11 +98,36 @@ export function LabPanel({ record }: { record: MedicalRecordData }) {
     if (ok) setOpen(false);
   }
 
+  function openResultModal(item: LabItem) {
+    setEditingItem(item);
+    resultForm.setFieldsValue({
+      result_value: item.result_value ?? '',
+      result_note: item.result_note ?? '',
+    });
+  }
+
+  async function handleSaveResult(values: { result_value: string; result_note?: string }) {
+    if (!editingItem) return;
+    const ok = await run(
+      () =>
+        submitResult.mutateAsync({
+          itemId: editingItem.id,
+          result_value: values.result_value.trim(),
+          result_note: values.result_note?.trim() || undefined,
+        }),
+      'Đã lưu kết quả xét nghiệm',
+    );
+    if (ok) {
+      setEditingItem(null);
+      resultForm.resetFields();
+    }
+  }
+
   return (
     <Panel
       title="Xét nghiệm"
       extra={
-        canExamine(record) && (
+        editable && (
           <Button type="primary" onClick={() => setOpen(true)}>
             Chỉ định xét nghiệm
           </Button>
@@ -85,7 +140,13 @@ export function LabPanel({ record }: { record: MedicalRecordData }) {
         items={labs.data ?? []}
         rowKey={(request) => request.id}
         emptyText="Chưa có chỉ định xét nghiệm"
-        renderItem={(request) => <LabRequestItem request={request} />}
+        renderItem={(request) => (
+          <LabRequestItem
+            request={request}
+            canEditResult={editable}
+            onEditResult={openResultModal}
+          />
+        )}
       />
       <ItemsFormModal<LabRequestFormValues>
         title="Chỉ định xét nghiệm"
@@ -96,6 +157,33 @@ export function LabPanel({ record }: { record: MedicalRecordData }) {
         onClose={() => setOpen(false)}
         onSubmit={(values) => void handleSubmit(values)}
       />
+      <Modal
+        title={editingItem ? `Kết quả: ${editingItem.test_name}` : 'Nhập kết quả xét nghiệm'}
+        open={editingItem !== null}
+        confirmLoading={submitResult.isPending}
+        onCancel={() => setEditingItem(null)}
+        onOk={() => resultForm.submit()}
+        okText="Lưu kết quả"
+        cancelText="Huỷ"
+        destroyOnHidden
+      >
+        <Form
+          form={resultForm}
+          layout="vertical"
+          onFinish={(values) => void handleSaveResult(values)}
+        >
+          <Form.Item
+            label="Giá trị kết quả"
+            name="result_value"
+            rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập giá trị kết quả' }]}
+          >
+            <Input placeholder="VD: IgE = 180 IU/mL" />
+          </Form.Item>
+          <Form.Item label="Ghi chú kết luận" name="result_note">
+            <Input.TextArea rows={2} placeholder="Nhận xét của bác sĩ (không bắt buộc)" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Panel>
   );
 }

@@ -48,3 +48,34 @@ export interface UpdateRoomRequest {
   name?: string;
   branch_id?: number;
 }
+
+/** Khoa / Phòng ban — SLIDE4 (dept01–dept05). */
+export interface DepartmentData {
+  id: number;
+  name: string;
+  description: string | null;
+  branch_id: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DepartmentListItem {
+  id: string;
+  name: string;
+  description: string | null;
+  branch_id: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateDepartmentRequest {
+  name: string;
+  description?: string;
+  branch_id: number;
+}
+
+export interface UpdateDepartmentRequest {
+  name?: string;
+  description?: string | null;
+  branch_id?: number;
+}

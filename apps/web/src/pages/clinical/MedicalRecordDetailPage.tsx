@@ -10,6 +10,10 @@ import { ItemList } from '../../components/ItemList';
 import { Page } from '../../layout/Page';
 import { Panel } from '../../layout/Panel';
 import { EMPTY_VALUE, firstVisitText, formatDate, formatDateTime } from '../../lib/format-date';
+import { LabPanel } from './LabPanel';
+import { LesionPanel } from './LesionPanel';
+import { PrescriptionPanel } from './PrescriptionPanel';
+import { Uas7Panel } from './Uas7Panel';
 import { AddVisitModal } from './records/AddVisitModal';
 import { CaseFieldsPanel } from './records/CaseFieldsPanel';
 import { RecordActions } from './records/RecordActions';
@@ -133,6 +137,10 @@ export function MedicalRecordDetailPage() {
       <SelfReportPanel record={data} />
       {data.details && <CaseFieldsPanel record={data} details={data.details} />}
       <VisitsPanel record={data} onAddVisit={() => setAddingVisit(true)} />
+      <PrescriptionPanel record={data} />
+      <LabPanel record={data} />
+      <Uas7Panel patientId={data.patient_id} />
+      <LesionPanel medicalRecordId={data.medical_record_id} />
       <HistoryPanel patientId={data.patient_id} />
       {transitions.modals}
       <AddVisitModal recordId={id} open={addingVisit} onClose={() => setAddingVisit(false)} />

@@ -1,8 +1,8 @@
 import { describeError, isValidVietnamPhone, type LoginRequest } from '@drmayday/shared';
-import { Alert, Button, Form, Input } from 'antd';
+import { Alert, Button, Form, Input, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
-import type { LoginLocationState } from '../auth/login-state';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { PASSWORD_RESET_NOTICE, type LoginLocationState } from '../auth/login-state';
 import { useAuth } from '../auth/useAuth';
 import { Panel } from '../layout/Panel';
 
@@ -51,7 +51,11 @@ export function LoginPage() {
           <Alert
             type="success"
             showIcon
-            title="Đổi mật khẩu thành công, vui lòng đăng nhập lại"
+            title={
+              notice === PASSWORD_RESET_NOTICE
+                ? 'Đặt lại mật khẩu thành công, vui lòng đăng nhập lại'
+                : 'Đổi mật khẩu thành công, vui lòng đăng nhập lại'
+            }
             style={{ marginBottom: 16 }}
           />
         )}
@@ -90,6 +94,9 @@ export function LoginPage() {
             Đăng nhập
           </Button>
         </Form>
+        <Typography.Paragraph style={{ marginTop: 16, marginBottom: 0, textAlign: 'center' }}>
+          <Link to="/forgot-password">Quên mật khẩu?</Link>
+        </Typography.Paragraph>
       </Panel>
     </div>
   );

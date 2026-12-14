@@ -10,12 +10,15 @@ import { validateEnv } from './config/env.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { FacilitiesModule } from './facilities/facilities.module.js';
 import { HealthController } from './health/health.controller.js';
+import { LabsModule } from './labs/labs.module.js';
 import { LegacyW4Module } from './legacy-w4/legacy-w4.module.js';
 import { LegacyW6Module } from './legacy-w6/legacy-w6.module.js';
 import { LegacyW8Module } from './legacy-w8/legacy-w8.module.js';
 import { LegacyW9Module } from './legacy-w9/legacy-w9.module.js';
 import { MedicalRecordsModule } from './medical-records/medical-records.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { PatientsModule } from './patients/patients.module.js';
+import { PrescriptionsModule } from './prescriptions/prescriptions.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { testHooksImports } from './test-hooks/test-hooks.module.js';
@@ -39,6 +42,9 @@ import { testHooksImports } from './test-hooks/test-hooks.module.js';
     PatientsModule,
     MedicalRecordsModule,
     DashboardModule,
+    NotificationsModule,
+    PrescriptionsModule,
+    LabsModule,
     ...testHooksImports(),
   ],
   controllers: [HealthController],

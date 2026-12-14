@@ -2,11 +2,15 @@ import type {
   BranchData,
   BranchListItem,
   CreateBranchRequest,
+  CreateDepartmentRequest,
   CreateRoomRequest,
+  DepartmentData,
+  DepartmentListItem,
   RoomCreatedData,
   RoomData,
   RoomListItem,
   UpdateBranchRequest,
+  UpdateDepartmentRequest,
   UpdateRoomRequest,
 } from '@drmayday/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -63,4 +67,26 @@ export const useUpdateRoom = () =>
 export const useDeleteRoom = () =>
   useInvalidatingMutation([FACILITIES_KEY], (id: string) =>
     apiClient.delete<object>(`/rooms/${id}`),
+  );
+
+export function useDepartments(branchId?: number) {
+  return useQuery({
+    queryKey: [...FACILITIES_KEY, 'departments', { branchId }],
+    queryFn: () => apiClient.get<DepartmentListItem[]>('/departments', { branch_id: branchId }),
+  });
+}
+
+export const useCreateDepartment = () =>
+  useInvalidatingMutation([FACILITIES_KEY], (body: CreateDepartmentRequest) =>
+    apiClient.post<DepartmentData>('/departments', body),
+  );
+export const useUpdateDepartment = () =>
+  useInvalidatingMutation(
+    [FACILITIES_KEY],
+    ({ id, changes }: { id: string; changes: UpdateDepartmentRequest }) =>
+      apiClient.put<DepartmentData>(`/departments/${id}`, changes),
+  );
+export const useDeleteDepartment = () =>
+  useInvalidatingMutation([FACILITIES_KEY], (id: string) =>
+    apiClient.delete<object>(`/departments/${id}`),
   );

@@ -55,7 +55,8 @@ function IssuedPrescription({ prescription }: { prescription: PrescriptionData }
 export function PrescriptionPanel({ record }: { record: MedicalRecordData }) {
   const recordId = record.medical_record_id;
   const [open, setOpen] = useState(false);
-  const issued = useIssuedPrescription(recordId).data;
+  const issuedQuery = useIssuedPrescription(recordId);
+  const issued = issuedQuery.data;
   const create = useCreatePrescription(recordId);
   const run = useRunAction();
 
@@ -88,10 +89,13 @@ export function PrescriptionPanel({ record }: { record: MedicalRecordData }) {
       {lockedReason && (
         <Alert type="warning" showIcon title={lockedReason} style={{ marginBottom: 16 }} />
       )}
-      {issued && <IssuedPrescription prescription={issued} />}
-      <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-        Đơn đã kê trước đây chưa xem được (MT-77): cần API chưa có.
-      </Typography.Paragraph>
+      {issued ? (
+        <IssuedPrescription prescription={issued} />
+      ) : (
+        <Typography.Paragraph type="secondary" style={{ marginTop: 0, marginBottom: 0 }}>
+          {issuedQuery.isPending ? 'Đang tải đơn thuốc...' : 'Chưa có đơn thuốc nào cho bệnh án này.'}
+        </Typography.Paragraph>
+      )}
       <ItemsFormModal<PrescriptionFormValues>
         title="Kê đơn thuốc"
         formName="prescription"

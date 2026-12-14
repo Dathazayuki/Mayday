@@ -105,10 +105,16 @@ export class LegacyW8Repository {
 
   async ensureTables(): Promise<void> {
     if (!this.ready) {
-      this.ready = this.createTables().catch((err: unknown) => {
-        this.ready = undefined;
-        throw err;
-      });
+      this.ready = this.createTables()
+        .catch(async (err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg.includes('pg_type_typname_nsp_index') || msg.includes('23505')) {
+            await this.createTables();
+            return;
+          }
+          this.ready = undefined;
+          throw err;
+        });
     }
     await this.ready;
   }
@@ -165,11 +171,21 @@ export class LegacyW8Repository {
     const rows = await this.prisma.db.$queryRaw<
       { medical_record_id: bigint; patient_id: bigint; status: string }[]
     >`SELECT medical_record_id, patient_id, status FROM w6_medical_records WHERE medical_record_id = ${BigInt(recordId)}`;
-    return rows[0]
+    if (rows[0]) {
+      return {
+        medical_record_id: Number(rows[0].medical_record_id),
+        patient_id: Number(rows[0].patient_id),
+        status: rows[0].status,
+      };
+    }
+    const realRows = await this.prisma.db.$queryRaw<
+      { ma_ho_so: bigint; ma_benh_nhan: bigint; trang_thai: string }[]
+    >`SELECT ma_ho_so, ma_benh_nhan, trang_thai FROM hosobenhan WHERE ma_ho_so = ${BigInt(recordId)} LIMIT 1`;
+    return realRows[0]
       ? {
-          medical_record_id: Number(rows[0].medical_record_id),
-          patient_id: Number(rows[0].patient_id),
-          status: rows[0].status,
+          medical_record_id: Number(realRows[0].ma_ho_so),
+          patient_id: Number(realRows[0].ma_benh_nhan),
+          status: realRows[0].trang_thai,
         }
       : null;
   }

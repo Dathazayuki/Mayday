@@ -22,3 +22,18 @@ export function useCreateLabRequest() {
     apiClient.post<LabRequestData>('/lab-requests', body),
   );
 }
+
+export function useSubmitLabResult() {
+  return useInvalidatingMutation(
+    [LABS_KEY],
+    ({
+      itemId,
+      result_value,
+      result_note,
+    }: {
+      itemId: string;
+      result_value: string;
+      result_note?: string;
+    }) => apiClient.post<{ saved: true }>(`/lab-results/${itemId}`, { result_value, result_note }),
+  );
+}

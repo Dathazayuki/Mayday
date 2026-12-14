@@ -74,17 +74,29 @@ describe('Nền tảng API (e2e)', () => {
     expect(res.body).toEqual({ code: '2003', message: 'Invalid parameter value' });
   });
 
-  it.each(['/api/v1/templates/all', '/api/v1/templates/TMPL_A'])(
-    'API mẫu phiếu đã gỡ (spec A, mục 7.1): GET %s → 404 / 2003',
-    async (path) => {
-      const token = await jwt.signAsync(payload);
-      const res = await request(app.getHttpServer())
-        .get(path)
-        .set('Authorization', `Bearer ${token}`)
-        .expect(404);
-      expect(res.body).toEqual({ code: '2003', message: 'Invalid parameter value' });
-    },
-  );
+  it.each([
+    '/api/v1/templates/all',
+    '/api/v1/departments',
+    '/api/v1/notifications',
+    '/api/v1/lab-results/1',
+  ])('route đã đăng ký %s yêu cầu xác thực → 401 / 3003', async (path) => {
+    const res = await request(app.getHttpServer()).get(path).expect(401);
+    expect(res.body).toEqual({ code: '3003', message: 'User not authenticated' });
+  });
+
+  it('POST /api/v1/auth/refresh-token: thiếu refresh_token → 400 / 2001; sai → 401 / 3001', async () => {
+    const missing = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh-token')
+      .send({})
+      .expect(400);
+    expect(missing.body).toMatchObject({ code: '2001' });
+
+    const invalid = await request(app.getHttpServer())
+      .post('/api/v1/auth/refresh-token')
+      .send({ refresh_token: 'invalid-token' })
+      .expect(401);
+    expect(invalid.body).toEqual({ code: '3001', message: 'Token is invalid' });
+  });
 
   it.each<['post' | 'get' | 'put', string]>([
     ['post', '/api/v1/medical_records/classify'],

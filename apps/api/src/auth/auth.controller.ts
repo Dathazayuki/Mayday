@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type {
   CreateStaffResponseData,
   LoginResponseData,
+  RefreshTokenResponseData,
   SignupResponseData,
 } from '@drmayday/shared';
 import { ResponseCode } from '../common/response-code.decorator.js';
@@ -14,6 +15,7 @@ import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { CreateStaffDto } from './dto/create-staff.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
+import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { ResetPasswordDto } from './dto/reset-password.dto.js';
 import { SignupDto } from './dto/signup.dto.js';
 import type { VerifiedJwt } from './jwt-payload.js';
@@ -36,6 +38,12 @@ export class AuthController {
   @Post('login')
   login(@Body() dto: LoginDto): Promise<LoginResponseData> {
     return this.auth.login(dto);
+  }
+
+  @Public()
+  @Post('refresh-token')
+  refreshToken(@Body() dto: RefreshTokenDto): Promise<RefreshTokenResponseData> {
+    return this.auth.refreshToken(dto);
   }
 
   @ApiBearerAuth()
