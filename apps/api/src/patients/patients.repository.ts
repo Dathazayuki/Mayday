@@ -27,15 +27,25 @@ import {
 
 /**
  * Điều kiện WHERE của tìm bệnh nhân (D-B17), ghép bằng Prisma.sql có tham số. `strpos` thay cho
- * LIKE/ILIKE vì hai toán tử này coi % và _ là ký tự đại diện (spec A, quyết định 2). Họ tên so bằng
- * upper() nên không phân biệt hoa/thường, vẫn phân biệt dấu (không có extension unaccent).
+ * LIKE/ILIKE vì hai toán tử này coi % và _ là ký tự đại diện (spec A, quyết định 2). Họ tên tách
+ * theo khoảng trắng để tìm linh hoạt không phụ thuộc thứ tự từ (VD: "Tú Bá NGuyễn", "Tú Nguyễn Bá",
+ * "NGuyễn Bá" đều khớp "Nguyễn Bá Tú"), dùng upper() không phân biệt hoa/thường, vẫn phân biệt dấu.
  */
 function searchWhere({ keyword, gender, birthYears }: PatientFilter): Prisma.Sql {
   const conditions: Prisma.Sql[] = [];
   if (keyword !== undefined) {
-    conditions.push(
-      Prisma.sql`(strpos(upper(n.ho_ten), upper(${keyword})) > 0 OR strpos(n.so_dien_thoai, ${keyword}) > 0)`,
-    );
+    const tokens = keyword
+      .trim()
+      .split(/\s+/)
+      .filter((t) => t.length > 0);
+    const nameMatch =
+      tokens.length > 1
+        ? Prisma.sql`(${Prisma.join(
+            tokens.map((token) => Prisma.sql`strpos(upper(n.ho_ten), upper(${token})) > 0`),
+            ' AND ',
+          )})`
+        : Prisma.sql`strpos(upper(n.ho_ten), upper(${keyword})) > 0`;
+    conditions.push(Prisma.sql`(${nameMatch} OR strpos(n.so_dien_thoai, ${keyword}) > 0)`);
   }
   if (gender !== undefined) conditions.push(Prisma.sql`n.gioi_tinh = ${genderToDb(gender)}`);
   if (birthYears !== undefined) {

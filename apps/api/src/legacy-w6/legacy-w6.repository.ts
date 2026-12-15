@@ -370,8 +370,41 @@ export class LegacyW6Repository {
 
   async deleteRecord(id: number): Promise<boolean> {
     await this.ensureTables();
+    const recordId = BigInt(id);
+    const tables = await this.prisma.db.$queryRaw<
+      {
+        has_w8_ep: boolean;
+        has_w9_photo: boolean;
+        has_w9_ans_img: boolean;
+        has_w9_uas7: boolean;
+      }[]
+    >`
+      SELECT
+        to_regclass('public.w8_lesion_episodes') IS NOT NULL AS has_w8_ep,
+        to_regclass('public.w9_lesion_photos') IS NOT NULL AS has_w9_photo,
+        to_regclass('public.w9_answer_images') IS NOT NULL AS has_w9_ans_img,
+        to_regclass('public.w9_uas7_scores') IS NOT NULL AS has_w9_uas7`;
+    const t = tables[0];
+    if (t?.has_w9_photo && t?.has_w8_ep) {
+      await this.prisma.db.$executeRaw`
+        DELETE FROM w9_lesion_photos
+        WHERE episode_id IN (SELECT episode_id FROM w8_lesion_episodes WHERE medical_record_id = ${recordId})`;
+    }
+    if (t?.has_w8_ep) {
+      await this.prisma.db.$executeRaw`
+        DELETE FROM w8_lesion_episodes WHERE medical_record_id = ${recordId}`;
+    }
+    if (t?.has_w9_ans_img) {
+      await this.prisma.db.$executeRaw`
+        DELETE FROM w9_answer_images
+        WHERE answer_id IN (SELECT id FROM w6_medical_record_answers WHERE medical_record_id = ${recordId})`;
+    }
+    if (t?.has_w9_uas7) {
+      await this.prisma.db.$executeRaw`
+        DELETE FROM w9_uas7_scores WHERE medical_record_id = ${recordId}`;
+    }
     const count = await this.prisma.db.$executeRaw`
-      DELETE FROM w6_medical_records WHERE medical_record_id = ${BigInt(id)}`;
+      DELETE FROM w6_medical_records WHERE medical_record_id = ${recordId}`;
     return count > 0;
   }
 

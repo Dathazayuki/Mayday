@@ -375,9 +375,21 @@ export class LegacyW9Repository {
     await this.ensureTables();
     const [p, a] = await Promise.all([
       this.prisma.db.$queryRaw<{ photo_id: bigint }[]>`
-        SELECT photo_id FROM w9_lesion_photos WHERE attachment_id = ${BigInt(id)} LIMIT 1`,
+        SELECT p.photo_id
+        FROM w9_lesion_photos p
+        JOIN w8_lesion_episodes e ON e.episode_id = p.episode_id
+        LEFT JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
+        LEFT JOIN hosobenhan h ON h.ma_ho_so = e.medical_record_id
+        WHERE p.attachment_id = ${BigInt(id)}
+          AND (r.medical_record_id IS NOT NULL OR h.ma_ho_so IS NOT NULL)
+        LIMIT 1`,
       this.prisma.db.$queryRaw<{ id: bigint }[]>`
-        SELECT id FROM w9_answer_images WHERE attachment_id = ${BigInt(id)} LIMIT 1`,
+        SELECT ai.id
+        FROM w9_answer_images ai
+        JOIN w6_medical_record_answers a ON a.id = ai.answer_id
+        JOIN w6_medical_records r ON r.medical_record_id = a.medical_record_id
+        WHERE ai.attachment_id = ${BigInt(id)}
+        LIMIT 1`,
     ]);
     return p.length > 0 || a.length > 0;
   }

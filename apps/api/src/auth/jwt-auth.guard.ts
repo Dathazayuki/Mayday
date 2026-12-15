@@ -9,7 +9,7 @@ import { IS_PUBLIC_KEY } from './public.decorator.js';
 import { isRevokedBy } from './revocation.js';
 import { TokenDenylist } from './token-denylist.js';
 
-export type AuthenticatedRequest = Request & { user?: VerifiedJwt };
+export type AuthenticatedRequest = Request & { user?: VerifiedJwt; isLegacyApi?: boolean };
 
 export function extractBearerToken(header: string | undefined): string | undefined {
   if (!header) return undefined;
@@ -53,22 +53,27 @@ export class JwtAuthGuard implements CanActivate {
     if (this.denylist.has(user.jti) || this.denylist.isUserTokenRevoked(Number(user.sub), user.jti)) {
       throw new AppException('3001');
     }
-    request.user = { ...user, role_id: await this.currentRoleId(user) };
+    const isLegacyCompat = Boolean(request.isLegacyApi || process.env.COMPAT_TEST_CODES === 'true');
+    request.user = { ...user, role_id: await this.currentRoleId(user, isLegacyCompat) };
     return true;
   }
 
   /**
    * role_id hiện tại của tài khoản. Không còn tài khoản, bị khoá, hoặc token phát trước mốc thu hồi
-   * `thoi_diem_cap_nhat` → 3001. Chưa cấu hình CSDL thì giữ role_id của token. Lỗi CSDL ném tiếp (9902).
+   * `thoi_diem_cap_nhat` → 3001 (hoặc 3101/1009 cho tài khoản bị khoá trên legacy/compat API).
+   * Chưa cấu hình CSDL thì giữ role_id của token. Lỗi CSDL ném tiếp (9902).
    */
-  private async currentRoleId(token: VerifiedJwt): Promise<string> {
+  private async currentRoleId(token: VerifiedJwt, isLegacyCompat: boolean): Promise<string> {
     const account = await this.users.findSessionAccount(Number(token.sub));
     if (account === undefined) return token.role_id;
-    if (account === null || isRevokedBy(token.iat, account.updatedAt)) {
+    if (account === null) {
       throw new AppException('3001');
     }
     if (!account.isActive) {
-      throw new AppException('3101');
+      throw new AppException(isLegacyCompat ? '3101' : '3001');
+    }
+    if (isRevokedBy(token.iat, account.updatedAt)) {
+      throw new AppException('3001');
     }
     return String(account.roleId);
   }

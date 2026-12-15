@@ -432,7 +432,7 @@ export class LegacyW6Service {
       throw new AppException('4003');
     }
 
-    const parsed = await this.validateAnswers(body.answers, rec.template_id, true, true);
+    const parsed = await this.validateAnswers(body.answers, rec.template_id, true, false);
     const count = await this.repo.upsertAnswers(rec.medical_record_id, caller.userId, parsed);
     return { count };
   }

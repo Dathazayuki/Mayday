@@ -192,6 +192,10 @@ describe('PatientsRepository (PostgreSQL thật)', () => {
       await expect(idsOf({ keyword: 'Lê' })).resolves.toEqual({ ids: [mai], total: 1 });
       await expect(idsOf({ keyword: 'le' })).resolves.toEqual({ ids: [], total: 0 });
       await expect(idsOf({ keyword: '2222' })).resolves.toEqual({ ids: [binh], total: 1 });
+      // Tìm linh hoạt theo nhiều từ không phụ thuộc thứ tự và hoa/thường
+      await expect(idsOf({ keyword: 'Mai Thị LÊ' })).resolves.toEqual({ ids: [mai], total: 1 });
+      await expect(idsOf({ keyword: 'MAI Lê' })).resolves.toEqual({ ids: [mai], total: 1 });
+      await expect(idsOf({ keyword: 'Thị   Lê' })).resolves.toEqual({ ids: [mai], total: 1 });
     });
 
     it('% và _ khớp đúng ký tự, không phải ký tự đại diện như LIKE/ILIKE', async () => {
