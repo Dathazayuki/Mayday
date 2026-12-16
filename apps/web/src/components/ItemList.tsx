@@ -19,27 +19,13 @@ export function ItemList<T>({
 }) {
   return (
     <Spin spinning={loading}>
-      <ul style={{ listStyle: 'none', margin: 0, padding: 0, ...style }}>
+      <ul className="dm-itemlist" style={style}>
         {items.map((item) => (
-          <li
-            key={rowKey(item)}
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 8,
-              padding: '8px 0',
-              borderBottom: '1px solid var(--dm-line2)',
-            }}
-          >
+          <li key={rowKey(item)} className="dm-itemlist__item">
             {renderItem(item)}
           </li>
         ))}
-        {items.length === 0 && !loading && (
-          <li style={{ padding: '8px 0', textAlign: 'center', color: 'var(--dm-ink3)' }}>
-            {emptyText}
-          </li>
-        )}
+        {items.length === 0 && !loading && <li className="dm-itemlist__empty">{emptyText}</li>}
       </ul>
     </Spin>
   );

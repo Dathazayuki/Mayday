@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   UAS7_DAILY_MAX,
   UAS7_SCORE_MAX,
+  UAS7_SEVERITY_TONES,
   UAS7_WEEK_DAYS,
   UAS7_WEEK_MAX,
   dailyScore,
@@ -13,6 +14,14 @@ describe('hằng số', () => {
   it('điểm ngày tối đa là 2 lần điểm tối đa và tuần có 7 ngày', () => {
     expect(UAS7_DAILY_MAX).toBe(2 * UAS7_SCORE_MAX);
     expect(UAS7_WEEK_MAX).toBe(UAS7_WEEK_DAYS * UAS7_DAILY_MAX);
+  });
+});
+
+describe('UAS7_SEVERITY_TONES', () => {
+  it('mọi nhãn mức độ đều có tông màu', () => {
+    for (const score of [0, 1, 16, 28]) {
+      expect(UAS7_SEVERITY_TONES[uas7SeverityLabel(score)]).toBeDefined();
+    }
   });
 });
 

@@ -1,10 +1,11 @@
 import { describeError, isValidVietnamPhone, type LoginRequest } from '@drmayday/shared';
-import { Alert, Button, Form, Input, Typography } from 'antd';
+import { LockOutlined, PhoneOutlined } from '@ant-design/icons';
+import { Alert, Button, Form, Input } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { PASSWORD_RESET_NOTICE, type LoginLocationState } from '../auth/login-state';
 import { useAuth } from '../auth/useAuth';
-import { Panel } from '../layout/Panel';
+import { AuthLayout } from '../layout/AuthLayout';
 
 export function LoginPage() {
   const { login, isAuthenticated, clearSession } = useAuth();
@@ -41,63 +42,63 @@ export function LoginPage() {
   }
 
   return (
-    <div className="dm-login">
-      <Panel className="dm-login__card">
-        <div className="dm-brand">
-          Dr<span>MayDay</span>
-        </div>
-        <p className="dm-login__sub">Hệ thống quản lý khám bệnh &amp; theo dõi mề đay</p>
-        {notice && !error && (
-          <Alert
-            type="success"
-            showIcon
-            title={
-              notice === PASSWORD_RESET_NOTICE
-                ? 'Đặt lại mật khẩu thành công, vui lòng đăng nhập lại'
-                : 'Đổi mật khẩu thành công, vui lòng đăng nhập lại'
-            }
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
-        <Form<LoginRequest>
-          layout="vertical"
-          onFinish={handleFinish}
-          requiredMark={false}
-          size="large"
+    <AuthLayout
+      title="Đăng nhập"
+      subtitle="Chào mừng trở lại! Đăng nhập bằng số điện thoại để tiếp tục."
+      footer={<Link to="/forgot-password">Quên mật khẩu?</Link>}
+    >
+      {notice && !error && (
+        <Alert
+          className="dm-auth__alert"
+          type="success"
+          showIcon
+          title={
+            notice === PASSWORD_RESET_NOTICE
+              ? 'Đặt lại mật khẩu thành công, vui lòng đăng nhập lại'
+              : 'Đổi mật khẩu thành công, vui lòng đăng nhập lại'
+          }
+        />
+      )}
+      {error && <Alert className="dm-auth__alert" type="error" showIcon title={error} />}
+      <Form<LoginRequest>
+        layout="vertical"
+        onFinish={handleFinish}
+        requiredMark={false}
+        size="large"
+      >
+        <Form.Item
+          label="Số điện thoại"
+          name="phone"
+          rules={[
+            { required: true, message: 'Vui lòng nhập số điện thoại' },
+            {
+              validator: (_, value: string | undefined) =>
+                !value || isValidVietnamPhone(value)
+                  ? Promise.resolve()
+                  : Promise.reject(
+                      new Error('Số điện thoại không đúng định dạng (VD: 0912345678)'),
+                    ),
+            },
+          ]}
         >
-          <Form.Item
-            label="Số điện thoại"
-            name="phone"
-            rules={[
-              { required: true, message: 'Vui lòng nhập số điện thoại' },
-              {
-                validator: (_, value: string | undefined) =>
-                  !value || isValidVietnamPhone(value)
-                    ? Promise.resolve()
-                    : Promise.reject(
-                        new Error('Số điện thoại không đúng định dạng (VD: 0912345678)'),
-                      ),
-              },
-            ]}
-          >
-            <Input inputMode="tel" autoComplete="username" placeholder="0912345678" />
-          </Form.Item>
-          <Form.Item
-            label="Mật khẩu"
-            name="password"
-            rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
-          >
-            <Input.Password autoComplete="current-password" />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={submitting}>
-            Đăng nhập
-          </Button>
-        </Form>
-        <Typography.Paragraph style={{ marginTop: 16, marginBottom: 0, textAlign: 'center' }}>
-          <Link to="/forgot-password">Quên mật khẩu?</Link>
-        </Typography.Paragraph>
-      </Panel>
-    </div>
+          <Input
+            prefix={<PhoneOutlined />}
+            inputMode="tel"
+            autoComplete="username"
+            placeholder="0912345678"
+          />
+        </Form.Item>
+        <Form.Item
+          label="Mật khẩu"
+          name="password"
+          rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
+        >
+          <Input.Password prefix={<LockOutlined />} autoComplete="current-password" />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" block loading={submitting}>
+          Đăng nhập
+        </Button>
+      </Form>
+    </AuthLayout>
   );
 }

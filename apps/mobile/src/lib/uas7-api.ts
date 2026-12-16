@@ -27,3 +27,12 @@ export function fetchScoreHistory(patientId: number): Promise<Uas7ScoreData[]> {
 export function fetchWeek(patientId: number): Promise<Uas7WeekData> {
   return apiClient.get<Uas7WeekData>(`${BASE}/week/${patientId}`);
 }
+
+/** Tổng tuần cho Trang chủ; `week` null khi chưa đủ điều kiện chấm điểm (không có bệnh án mạn đang khám). */
+export async function fetchWeekIfEligible(
+  patientId: number,
+): Promise<{ week: Uas7WeekData | null }> {
+  const eligibility = await fetchEligibility();
+  if (eligibility.eligible !== 'true') return { week: null };
+  return { week: await fetchWeek(patientId) };
+}

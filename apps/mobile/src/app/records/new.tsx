@@ -19,6 +19,7 @@ import { OptionPicker } from '@/components/option-picker';
 import { PrimaryButton } from '@/components/primary-button';
 import { SelfReportForm } from '@/components/records/self-report-form';
 import { createMedicalRecord } from '@/lib/medical-records-api';
+import { colors } from '@/theme';
 
 /**
  * Bệnh nhân tự khai bệnh án mới (spec B, mục 9.1; D-B30, MT-117): (1) chọn loại, bắt buộc, kèm mốc 6
@@ -91,5 +92,5 @@ export default function NewRecordScreen() {
 }
 
 const styles = StyleSheet.create({
-  note: { fontSize: 16, color: '#595959' },
+  note: { fontSize: 16, color: colors.ink2 },
 });

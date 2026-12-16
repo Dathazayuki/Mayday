@@ -1,3 +1,4 @@
+import { FileTextOutlined, IdcardOutlined } from '@ant-design/icons';
 import type {
   MedicalRecordHistoryItem,
   MedicalRecordStatus,
@@ -36,7 +37,7 @@ function AdministrativePanel({ patient }: { patient: PatientData }) {
     { label: 'Ngày tạo', value: formatInstantDate(patient.created_at) },
   ];
   return (
-    <Panel title="Thông tin hành chính">
+    <Panel title="Thông tin hành chính" icon={<IdcardOutlined />}>
       <Descriptions
         column={{ xs: 1, md: 2 }}
         bordered
@@ -52,7 +53,7 @@ function RecordsPanel({ patientId }: { patientId: number }) {
   const navigate = useNavigate();
   const { data, error, isPending } = usePatientHistory(patientId);
   return (
-    <Panel title="Bệnh án" flush>
+    <Panel title="Bệnh án" icon={<FileTextOutlined />} flush>
       <QueryErrorAlert error={error} />
       <EntityTable<MedicalRecordHistoryItem>
         rowKey="medical_record_id"
@@ -64,7 +65,7 @@ function RecordsPanel({ patientId }: { patientId: number }) {
           {
             title: 'Mã',
             dataIndex: 'medical_record_id',
-            render: (value: number) => <span className="num">#{value}</span>,
+            render: (value: number) => <span className="num dm-code">#{value}</span>,
           },
           {
             title: 'Loại',

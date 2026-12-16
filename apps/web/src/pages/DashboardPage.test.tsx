@@ -59,9 +59,7 @@ describe('DashboardPage: Tổng quan tối thiểu (spec B, mục 8.8; MT-123)',
       'href',
       '/medical-records?view=table&status=completed',
     );
-    expect(screen.getByText(/^Nháp/).closest('.dm-stats__more')).toHaveTextContent(
-      'Nháp 1 · Đã huỷ 5',
-    );
+    expect(document.querySelector('.dm-stats__more')).toHaveTextContent('Nháp 1 · Đã huỷ 5');
 
     await user.click(pending);
     expect(

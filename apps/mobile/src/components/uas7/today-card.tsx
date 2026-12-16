@@ -13,6 +13,7 @@ import { FormField } from '@/components/form-field';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScorePicker } from '@/components/uas7/score-picker';
 import { submitScore } from '@/lib/uas7-api';
+import { colors, radius, shadows } from '@/theme';
 
 const DUPLICATE_DAY_CODE: ResponseCode = '5002';
 
@@ -106,10 +107,9 @@ const styles = StyleSheet.create({
   card: {
     gap: 12,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   title: { fontSize: 20, fontWeight: '700' },
   line: { fontSize: 18 },

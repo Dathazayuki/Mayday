@@ -26,6 +26,7 @@ import {
   type ProfileFormErrors,
   type ProfileFormValues,
 } from '@/lib/profile-form';
+import { colors } from '@/theme';
 
 function ProfileForm() {
   const router = useRouter();
@@ -64,7 +65,7 @@ function ProfileForm() {
             <PrimaryButton title="Thử lại" variant="secondary" onPress={() => void loadProfile()} />
           </>
         ) : (
-          <ActivityIndicator size="large" />
+          <ActivityIndicator size="large" color={colors.primary} />
         )}
       </FormScreen>
     );

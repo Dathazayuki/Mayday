@@ -10,6 +10,8 @@ import { PrimaryButton } from '@/components/primary-button';
 import { RecordStatusBadge } from '@/components/record-status-badge';
 import { fetchHistory } from '@/lib/medical-records-api';
 import { recordDateLabel } from '@/lib/record-dates';
+import { EmptyNote } from '@/components/empty-note';
+import { colors, radius, shadows } from '@/theme';
 
 function RecordsList() {
   const router = useRouter();
@@ -62,7 +64,7 @@ function RecordsList() {
         error ? (
           <PrimaryButton title="Thử lại" variant="secondary" onPress={() => void load()} />
         ) : (
-          <ActivityIndicator size="large" />
+          <ActivityIndicator size="large" color={colors.primary} />
         )
       ) : (
         <FlatList
@@ -71,7 +73,12 @@ function RecordsList() {
           refreshing={refreshing}
           onRefresh={() => void handleRefresh()}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={<Text style={styles.empty}>Bạn chưa có bệnh án nào.</Text>}
+          ListEmptyComponent={
+            <EmptyNote
+              message="Bạn chưa có bệnh án nào."
+              icon={{ ios: 'doc.text', android: 'description', web: 'description' }}
+            />
+          }
           renderItem={({ item }) => {
             const dateLabel = recordDateLabel(item);
             return (
@@ -113,20 +120,18 @@ export default function RecordsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24, gap: 16, backgroundColor: '#f0f5ff' },
-  title: { fontSize: 26, fontWeight: '700' },
+  container: { flex: 1, padding: 24, gap: 16, backgroundColor: colors.bg },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink },
   list: { gap: 12, paddingBottom: 24 },
-  empty: { fontSize: 18, color: '#595959', textAlign: 'center', paddingVertical: 24 },
   item: {
     minHeight: 56,
     gap: 6,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   itemHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   itemTitle: { fontSize: 18, fontWeight: '700' },
-  itemDate: { fontSize: 18, color: '#595959' },
+  itemDate: { fontSize: 18, color: colors.ink2 },
 });

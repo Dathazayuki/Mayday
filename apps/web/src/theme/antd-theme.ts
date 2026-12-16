@@ -1,7 +1,7 @@
 import type { ThemeConfig } from 'antd';
 import { colors, fonts, radius, shadows } from './tokens';
 
-/** Theme antd theo spec giao diện Cendo mục 4 (mọi giá trị lấy từ tokens). */
+/** Theme antd của giao diện đợt 2 (mọi giá trị lấy từ tokens). */
 export const appTheme: ThemeConfig = {
   token: {
     colorPrimary: colors.primary,
@@ -11,13 +11,16 @@ export const appTheme: ThemeConfig = {
     colorWarning: colors.amber,
     colorError: colors.red,
     colorInfo: colors.primary,
+    colorLink: colors.primary,
     colorText: colors.ink,
     colorTextSecondary: colors.ink2,
     colorTextTertiary: colors.ink3,
+    colorTextPlaceholder: colors.ink3,
     colorBorder: colors.line,
     colorBorderSecondary: colors.line2,
     colorBgLayout: colors.bg,
     colorBgContainer: colors.surface,
+    colorFillAlter: colors.rowHover,
     fontFamily: fonts.sans,
     fontSize: 14,
     borderRadius: radius.sm,
@@ -28,7 +31,12 @@ export const appTheme: ThemeConfig = {
     boxShadowSecondary: shadows.card,
   },
   components: {
-    Button: { fontWeight: 600, primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
+    Button: {
+      fontWeight: 600,
+      primaryShadow: shadows.button,
+      defaultShadow: 'none',
+      dangerShadow: 'none',
+    },
     Table: {
       headerBg: colors.surface,
       headerColor: colors.ink3,
@@ -36,17 +44,24 @@ export const appTheme: ThemeConfig = {
       borderColor: colors.line2,
       rowHoverBg: colors.rowHover,
       rowSelectedBg: colors.primaryWeak,
-      cellPaddingBlock: 11,
+      cellPaddingBlock: 12,
       cellPaddingInline: 16,
     },
     Tabs: {
       inkBarColor: colors.primary,
       itemColor: colors.ink2,
-      itemSelectedColor: colors.ink,
+      itemSelectedColor: colors.primary,
       itemHoverColor: colors.ink,
       titleFontSize: 14,
     },
-    Card: { headerFontSize: 16, headerBg: 'transparent' },
+    Segmented: {
+      trackBg: colors.line2,
+      itemSelectedColor: colors.primary,
+      itemColor: colors.ink2,
+    },
+    Card: { headerFontSize: 15, headerBg: 'transparent' },
     Modal: { borderRadiusLG: radius.lg, titleFontSize: 17, boxShadow: shadows.pop },
+    Drawer: { colorBgElevated: colors.surface },
+    Descriptions: { labelBg: colors.rowHover, labelColor: colors.ink2 },
   },
 };

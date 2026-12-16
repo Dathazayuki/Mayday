@@ -1,5 +1,7 @@
-import { Result, Spin } from 'antd';
+import { LockOutlined } from '@ant-design/icons';
+import { Spin } from 'antd';
 import { Outlet } from 'react-router';
+import { EmptyState } from '../components/EmptyState';
 import { Page } from '../layout/Page';
 import { Panel } from '../layout/Panel';
 import { useIsAdmin } from './use-is-admin';
@@ -10,7 +12,7 @@ export function RequireAdmin() {
   if (isAdmin === undefined) {
     return (
       <Page title="Đang tải">
-        <Spin size="large" style={{ display: 'block', margin: '64px auto' }} />
+        <Spin size="large" className="dm-page-spin" />
       </Page>
     );
   }
@@ -18,7 +20,11 @@ export function RequireAdmin() {
     return (
       <Page title="Không có quyền truy cập">
         <Panel>
-          <Result status="403" title="403" subTitle="Bạn không có quyền truy cập trang này" />
+          <EmptyState
+            icon={<LockOutlined />}
+            title="Bạn không có quyền truy cập trang này"
+            description="Trang này chỉ dành cho quản trị viên (mã 403)."
+          />
         </Panel>
       </Page>
     );

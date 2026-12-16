@@ -1,6 +1,7 @@
 import { NOTIFICATION_TYPE_LABELS, isUnread, type NotificationData } from '@drmayday/shared';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatDisplayDateTime } from '@/lib/local-date';
+import { colors, radius, shadows } from '@/theme';
 
 interface NotificationItemProps {
   notification: NotificationData;
@@ -44,18 +45,17 @@ const styles = StyleSheet.create({
   item: {
     padding: 16,
     gap: 8,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   content: { minHeight: 56, gap: 6 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#2f54eb' },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.primary },
   title: { flexShrink: 1, fontSize: 18 },
   unreadTitle: { fontWeight: '700' },
   body: { fontSize: 18 },
-  meta: { fontSize: 18, color: '#595959' },
+  meta: { fontSize: 18, color: colors.ink2 },
   delete: { minHeight: 56, alignItems: 'center', justifyContent: 'center' },
-  deleteText: { fontSize: 18, fontWeight: '700', color: '#cf1322' },
+  deleteText: { fontSize: 18, fontWeight: '700', color: colors.red },
 });

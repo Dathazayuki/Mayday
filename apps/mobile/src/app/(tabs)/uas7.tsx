@@ -24,6 +24,8 @@ import { TodayCard } from '@/components/uas7/today-card';
 import { WeekCard } from '@/components/uas7/week-card';
 import { todayLocalIso } from '@/lib/local-date';
 import { fetchEligibility, fetchScoreHistory, fetchWeek } from '@/lib/uas7-api';
+import { EmptyNote } from '@/components/empty-note';
+import { colors } from '@/theme';
 
 interface Uas7State {
   eligibility: Uas7EligibilityData;
@@ -109,9 +111,12 @@ function Uas7Content() {
         {error && <Banner tone="error" message={error} />}
         {error && <PrimaryButton title="Thử lại" variant="secondary" onPress={() => void load()} />}
         {!state ? (
-          !error && <ActivityIndicator size="large" />
+          !error && <ActivityIndicator size="large" color={colors.primary} />
         ) : !medicalRecordId ? (
-          <Text style={styles.message}>Bạn cần có bệnh án đang điều trị để chấm điểm UAS7</Text>
+          <EmptyNote
+            message="Bạn cần có bệnh án đang điều trị để chấm điểm UAS7"
+            icon={{ ios: 'chart.bar', android: 'monitoring', web: 'monitoring' }}
+          />
         ) : (
           <>
             <TodayCard
@@ -140,8 +145,7 @@ export default function Uas7Screen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f5ff' },
+  container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 24, gap: 16 },
-  title: { fontSize: 26, fontWeight: '700' },
-  message: { fontSize: 18, color: '#595959', textAlign: 'center', paddingVertical: 24 },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink },
 });

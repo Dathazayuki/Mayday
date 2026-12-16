@@ -1,3 +1,4 @@
+import { CalendarOutlined } from '@ant-design/icons';
 import type { MedicalRecordData, VisitData } from '@drmayday/shared';
 import { Button, Collapse, Empty, Skeleton } from 'antd';
 import { useEffect } from 'react';
@@ -48,6 +49,7 @@ export function VisitsPanel({
       role="region"
       aria-label="Phiên khám"
       title="Phiên khám"
+      icon={<CalendarOutlined />}
       extra={
         allowed.includes('add_visit') ? (
           <Button size="small" type="primary" onClick={onAddVisit}>

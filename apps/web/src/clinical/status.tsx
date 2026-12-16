@@ -1,13 +1,6 @@
 import { MEDICAL_RECORD_STATUS_LABELS, type MedicalRecordStatus } from '@drmayday/shared';
-import { StatusBadge, type StatusTone } from '../theme/StatusBadge';
-
-const MEDICAL_RECORD_STATUS_TONES: Record<MedicalRecordStatus, StatusTone> = {
-  draft: 'neutral',
-  pending: 'amber',
-  in_progress: 'primary',
-  completed: 'green',
-  cancelled: 'red',
-};
+import { StatusBadge } from '../theme/StatusBadge';
+import { MEDICAL_RECORD_STATUS_TONES } from './status-tones';
 
 export function MedicalRecordStatusTag({ status }: { status: MedicalRecordStatus }) {
   return (

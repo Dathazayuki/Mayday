@@ -1,3 +1,4 @@
+import { ExperimentOutlined } from '@ant-design/icons';
 import {
   LAB_REQUEST_STATUS_LABELS,
   type LabRequestStatus,
@@ -6,11 +7,7 @@ import {
 } from '@drmayday/shared';
 import { Button, Form, Input, Modal, Space, Typography } from 'antd';
 import { useState } from 'react';
-import {
-  useCreateLabRequest,
-  useLabResults,
-  useSubmitLabResult,
-} from '../../clinical/labs-api';
+import { useCreateLabRequest, useLabResults, useSubmitLabResult } from '../../clinical/labs-api';
 import { buildLabRequest, type LabRequestFormValues } from '../../clinical/request-builders';
 import { canExamine } from '../../clinical/record-state';
 import { ItemList } from '../../components/ItemList';
@@ -126,6 +123,7 @@ export function LabPanel({ record }: { record: MedicalRecordData }) {
   return (
     <Panel
       title="Xét nghiệm"
+      icon={<ExperimentOutlined />}
       extra={
         editable && (
           <Button type="primary" onClick={() => setOpen(true)}>

@@ -1,3 +1,4 @@
+import { LockOutlined } from '@ant-design/icons';
 import { PASSWORD_MIN_LENGTH, describeError, type ChangePasswordRequest } from '@drmayday/shared';
 import { Alert, Button, Form, Input } from 'antd';
 import { useState } from 'react';
@@ -30,8 +31,8 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <Page title="Đổi mật khẩu">
-      <Panel style={{ maxWidth: 480 }}>
+    <Page title="Đổi mật khẩu" subtitle="Đổi xong, bạn sẽ được đưa về màn đăng nhập">
+      <Panel title="Bảo mật tài khoản" icon={<LockOutlined />} style={{ maxWidth: 480 }}>
         {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
         <Form<ChangePasswordRequest> layout="vertical" onFinish={handleFinish} requiredMark={false}>
           <Form.Item

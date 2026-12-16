@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, radius } from '@/theme';
 
 interface OptionPickerProps<T extends string> {
   label: string;
@@ -41,20 +42,20 @@ export function OptionPicker<T extends string>({
 
 const styles = StyleSheet.create({
   field: { gap: 6 },
-  label: { fontSize: 18, fontWeight: '600' },
+  label: { fontSize: 18, fontWeight: '600', color: colors.ink },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   option: {
     minHeight: 56,
     minWidth: 96,
     paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
-    borderRadius: 12,
-    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  optionSelected: { borderColor: '#2f54eb', backgroundColor: '#f0f5ff' },
-  optionText: { fontSize: 18, color: '#262626' },
-  optionTextSelected: { color: '#1d39c4', fontWeight: '700' },
+  optionSelected: { borderColor: colors.primary, backgroundColor: colors.primaryWeak },
+  optionText: { fontSize: 18, color: colors.ink },
+  optionTextSelected: { color: colors.primary, fontWeight: '700' },
 });

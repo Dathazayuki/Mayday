@@ -1,20 +1,27 @@
+import { palette } from '@drmayday/shared';
 import { appTheme } from './antd-theme';
 import { cssVariables, cssVariablesBlock, injectCssVariables } from './css-variables';
-import { colors, fonts, radius, shadows } from './tokens';
+import { colors, fonts, gradients, radius, shadows } from './tokens';
 
 describe('theme', () => {
   afterEach(() => {
     document.head.querySelector('style[data-dm="tokens"]')?.remove();
   });
 
+  it('màu Web chính là bảng màu dùng chung (Xanh ngọc y khoa)', () => {
+    expect(colors).toBe(palette);
+    expect(colors.primary).toBe('#0C7C77');
+    expect(gradients.brand).toBe('linear-gradient(120deg, #0A5F5B 0%, #0C7C77 55%, #1A9E92 100%)');
+  });
+
   it('theme antd lấy màu, phông, bo góc từ tokens', () => {
     expect(appTheme.token).toMatchObject({
-      colorPrimary: '#1677FF',
-      colorPrimaryHover: '#0958D9',
-      colorBgLayout: '#EBEEF2',
-      colorText: '#20242A',
-      colorTextTertiary: '#8B9299',
-      colorBorder: '#E1E5EA',
+      colorPrimary: colors.primary,
+      colorPrimaryHover: colors.primaryHover,
+      colorBgLayout: colors.bg,
+      colorText: colors.ink,
+      colorTextTertiary: colors.ink3,
+      colorBorder: colors.line,
       fontFamily: fonts.sans,
       fontSize: 14,
       borderRadius: 10,
@@ -28,10 +35,10 @@ describe('theme', () => {
       headerSplitColor: 'transparent',
       rowHoverBg: colors.rowHover,
       rowSelectedBg: colors.primaryWeak,
-      cellPaddingBlock: 11,
+      cellPaddingBlock: 12,
       cellPaddingInline: 16,
     });
-    expect(appTheme.components?.Button).toMatchObject({ fontWeight: 600, primaryShadow: 'none' });
+    expect(appTheme.components?.Button).toMatchObject({ fontWeight: 600, defaultShadow: 'none' });
     expect(appTheme.components?.Tabs).toMatchObject({ inkBarColor: colors.primary });
     expect(appTheme.components?.Modal).toMatchObject({
       borderRadiusLG: radius.lg,
@@ -42,20 +49,22 @@ describe('theme', () => {
 
   it('sinh biến CSS --dm-* cho mọi token', () => {
     const vars = cssVariables();
-    expect(vars['--dm-primary']).toBe('#1677FF');
-    expect(vars['--dm-primary-weak']).toBe('rgba(22,119,255,0.12)');
-    expect(vars['--dm-ink2']).toBe('#565D64');
-    expect(vars['--dm-row-hover']).toBe('#F7F9FB');
+    expect(vars['--dm-primary']).toBe(colors.primary);
+    expect(vars['--dm-primary-weak']).toBe(colors.primaryWeak);
+    expect(vars['--dm-ink2']).toBe(colors.ink2);
+    expect(vars['--dm-row-hover']).toBe(colors.rowHover);
     expect(vars['--dm-font-num']).toBe(fonts.num);
     expect(vars['--dm-radius-md']).toBe('16px');
     expect(vars['--dm-shadow-soft']).toBe(shadows.soft);
+    expect(vars['--dm-gradient-brand']).toBe(gradients.brand);
     expect(Object.keys(vars)).toHaveLength(
       Object.keys(colors).length +
         Object.keys(fonts).length +
         Object.keys(radius).length +
-        Object.keys(shadows).length,
+        Object.keys(shadows).length +
+        Object.keys(gradients).length,
     );
-    expect(cssVariablesBlock()).toMatch(/^:root \{\n {2}--dm-primary: #1677FF;\n/);
+    expect(cssVariablesBlock()).toMatch(/^:root \{\n {2}--dm-primary: #0C7C77;\n/);
   });
 
   it('gắn khối biến CSS vào <head> đúng một lần', () => {
@@ -63,6 +72,6 @@ describe('theme', () => {
     injectCssVariables(document);
     const styles = document.head.querySelectorAll('style[data-dm="tokens"]');
     expect(styles).toHaveLength(1);
-    expect(styles[0]?.textContent).toContain('--dm-bg: #EBEEF2;');
+    expect(styles[0]?.textContent).toContain(`--dm-bg: ${colors.bg};`);
   });
 });

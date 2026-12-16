@@ -2,6 +2,7 @@ import { Redirect, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
+import { colors } from '@/theme';
 
 /** Chỉ hiện màn con khi trạng thái đăng nhập đúng yêu cầu, ngược lại chuyển hướng. */
 export function AuthGate({
@@ -18,7 +19,7 @@ export function AuthGate({
   if (status === 'loading') {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }

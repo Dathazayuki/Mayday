@@ -23,6 +23,7 @@ import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
 import { createLocation, fetchLocations, updateLocation } from '@/lib/lesions-api';
 import { useLoader } from '@/lib/use-loader';
+import { colors } from '@/theme';
 
 interface FormErrors extends ContextFormErrors {
   bodyPart?: string;
@@ -119,7 +120,7 @@ function LocationFormLoader({ episodeId, id }: { episodeId: string; id: string |
       ) : error ? (
         <LoadError message={error} onRetry={() => void reload()} />
       ) : (
-        <ActivityIndicator size="large" />
+        <ActivityIndicator size="large" color={colors.primary} />
       )}
     </FormScreen>
   );

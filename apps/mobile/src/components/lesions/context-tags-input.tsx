@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FormField } from '@/components/form-field';
 import { PrimaryButton } from '@/components/primary-button';
+import { colors, radius } from '@/theme';
 
 interface ContextTagsInputProps {
   tags: readonly string[];
@@ -70,14 +71,14 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: 56,
     paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
-    borderRadius: 12,
-    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipSelected: { borderColor: '#2f54eb', backgroundColor: '#f0f5ff' },
-  chipText: { fontSize: 18, color: '#262626' },
-  chipTextSelected: { color: '#1d39c4', fontWeight: '700' },
+  chipSelected: { borderColor: colors.primary, backgroundColor: colors.bg },
+  chipText: { fontSize: 18, color: colors.ink },
+  chipTextSelected: { color: colors.primary, fontWeight: '700' },
 });

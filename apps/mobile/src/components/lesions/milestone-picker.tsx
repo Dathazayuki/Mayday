@@ -1,5 +1,6 @@
 import { LESION_MILESTONES, LESION_MILESTONE_LABELS, type LesionMilestone } from '@drmayday/shared';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, radius } from '@/theme';
 
 interface MilestonePickerProps {
   value: LesionMilestone | null;
@@ -42,15 +43,15 @@ const styles = StyleSheet.create({
   button: {
     flex: 1,
     minHeight: 72,
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
-    borderRadius: 12,
-    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonSelected: { borderColor: '#2f54eb', backgroundColor: '#f0f5ff' },
-  buttonText: { fontSize: 18, color: '#262626' },
-  buttonTextSelected: { color: '#1d39c4', fontWeight: '700' },
-  error: { fontSize: 18, color: '#cf1322' },
+  buttonSelected: { borderColor: colors.primary, backgroundColor: colors.bg },
+  buttonText: { fontSize: 18, color: colors.ink },
+  buttonTextSelected: { color: colors.primary, fontWeight: '700' },
+  error: { fontSize: 18, color: colors.red },
 });

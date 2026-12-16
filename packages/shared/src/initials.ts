@@ -1,4 +1,4 @@
-/** Chữ cái đầu cho avatar: chữ đầu của từ đầu + từ cuối ("Nguyễn Văn An" → "NA"), như avatar của Cendo. */
+/** Chữ cái đầu cho avatar (Web và Mobile): chữ đầu của từ đầu + từ cuối ("Nguyễn Văn An" → "NA"). */
 export function initials(name?: string): string {
   const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return '?';

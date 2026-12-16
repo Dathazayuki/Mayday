@@ -6,6 +6,7 @@ import {
 } from '@drmayday/shared';
 import { StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '@/components/primary-button';
+import { colors, radius, shadows } from '@/theme';
 
 /** Giá trị đã khai để hiển thị: lựa chọn theo nhãn tiếng Việt, số dùng dấu phẩy thập phân. */
 function displayValue(field: ClinicalField, value: string | number | null): string {
@@ -46,13 +47,12 @@ const styles = StyleSheet.create({
   section: {
     gap: 12,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   title: { fontSize: 20, fontWeight: '700' },
   row: { gap: 2 },
-  label: { fontSize: 16, color: '#595959' },
+  label: { fontSize: 16, color: colors.ink2 },
   value: { fontSize: 18 },
 });

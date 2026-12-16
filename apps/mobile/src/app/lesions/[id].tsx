@@ -33,6 +33,7 @@ import {
 } from '@/lib/lesions-api';
 import { fetchMedicalRecord } from '@/lib/medical-records-api';
 import { useLoader } from '@/lib/use-loader';
+import { colors } from '@/theme';
 
 interface EpisodeDetail {
   episode: LesionEpisodeData;
@@ -91,7 +92,7 @@ function EpisodeDetailView({ id }: { id: string }) {
           {error ? (
             <LoadError message={error} onRetry={() => void reload()} />
           ) : (
-            <ActivityIndicator size="large" />
+            <ActivityIndicator size="large" color={colors.primary} />
           )}
         </View>
       </SafeAreaView>
@@ -216,9 +217,9 @@ export default function EpisodeDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f5ff' },
+  container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 24, gap: 16 },
-  title: { fontSize: 26, fontWeight: '700' },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink },
   section: { fontSize: 20, fontWeight: '700' },
-  text: { fontSize: 18, color: '#595959' },
+  text: { fontSize: 18, color: colors.ink2 },
 });

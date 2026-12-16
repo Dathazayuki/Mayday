@@ -5,6 +5,7 @@ import {
   type LesionContextData,
 } from '@drmayday/shared';
 import { StyleSheet, Text, View } from 'react-native';
+import { colors } from '@/theme';
 
 /** Bối cảnh và thuốc của một đợt hoặc vị trí, chỉ hiện những mục có dữ liệu. */
 export function ContextSummary({ data }: { data: LesionContextData }) {
@@ -32,5 +33,5 @@ export function ContextSummary({ data }: { data: LesionContextData }) {
 const styles = StyleSheet.create({
   block: { gap: 4 },
   row: { fontSize: 18 },
-  label: { fontWeight: '600', color: '#595959' },
+  label: { fontWeight: '600', color: colors.ink2 },
 });
