@@ -140,11 +140,11 @@ export function newPhotoValues(): PhotoFormValues {
 export function toPhotoValues(photo: LesionPhotoListItem): PhotoFormValues {
   return {
     milestone: photo.milestone,
-    itch_score: photo.itch_score ?? '',
-    pain_score: photo.pain_score ?? '',
-    burn_score: photo.burn_score ?? '',
-    hives_count: photo.hives_count ?? '',
-    local_auas: photo.local_auas ?? '',
+    itch_score: String(photo.itch_score ?? ''),
+    pain_score: String(photo.pain_score ?? ''),
+    burn_score: String(photo.burn_score ?? ''),
+    hives_count: String(photo.hives_count ?? ''),
+    local_auas: String(photo.local_auas ?? ''),
     taken_at: photo.taken_at ?? '',
   };
 }

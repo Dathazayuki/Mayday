@@ -12,7 +12,7 @@ import {
   type RecordLesionEpisodeItem,
 } from '@drmayday/shared';
 import { Button, Card, Col, Descriptions, Row, Space, Tag, Typography } from 'antd';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   useEpisodeLocations,
   useLesionEpisode,
@@ -34,7 +34,13 @@ function describeScores(photo: LesionPhotoListItem): string {
   }).join(' · ');
 }
 
-function PhotoCard({ photo }: { photo: LesionPhotoListItem }) {
+export function LesionPhotoCard({
+  photo,
+  actions,
+}: {
+  photo: LesionPhotoListItem;
+  actions?: ReactNode;
+}) {
   return (
     <Space orientation="vertical" size={2} style={{ marginBottom: 12 }}>
       <AuthorizedImage
@@ -60,6 +66,7 @@ function PhotoCard({ photo }: { photo: LesionPhotoListItem }) {
           Ảnh đánh dấu
         </a>
       )}
+      {actions}
     </Space>
   );
 }
@@ -77,7 +84,7 @@ function LocationPhotos({ locationId }: { locationId: string }) {
             <Typography.Text strong>{LESION_MILESTONE_LABELS[milestone]}</Typography.Text>
             <div style={{ marginTop: 8 }}>
               {groups[milestone].map((photo) => (
-                <PhotoCard key={photo.photo_id} photo={photo} />
+                <LesionPhotoCard key={photo.photo_id} photo={photo} />
               ))}
             </div>
           </Col>

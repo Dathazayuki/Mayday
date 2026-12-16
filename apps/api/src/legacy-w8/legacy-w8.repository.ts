@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export interface W8EpisodeRecord {
   episode_id: string;
   medical_record_id: string;
+  record_source?: 'clinical';
+  record_status?: string;
   patient_id: string;
   name: string;
   occurred_at: string | null;
@@ -35,7 +37,8 @@ export interface W8LocationRecord {
 
 interface EpisodeRow {
   episode_id: bigint;
-  medical_record_id: bigint;
+  medical_record_id: bigint | null;
+  clinical_record_id: bigint | null;
   patient_id: bigint;
   name: string;
   occurred_at: string | null;
@@ -66,7 +69,8 @@ interface LocationRow {
 function toEpisode(r: EpisodeRow): W8EpisodeRecord {
   return {
     episode_id: String(r.episode_id),
-    medical_record_id: String(r.medical_record_id),
+    medical_record_id: String(r.clinical_record_id ?? r.medical_record_id),
+    ...(r.clinical_record_id !== null && { record_source: 'clinical' }),
     patient_id: String(r.patient_id),
     name: r.name,
     occurred_at: r.occurred_at,
@@ -151,6 +155,10 @@ export class LegacyW8Repository {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`;
     await db.$executeRaw`
+      ALTER TABLE w8_lesion_episodes
+        ALTER COLUMN medical_record_id DROP NOT NULL,
+        ADD COLUMN IF NOT EXISTS clinical_record_id BIGINT REFERENCES hosobenhan(ma_ho_so) ON DELETE CASCADE`;
+    await db.$executeRaw`
       CREATE TABLE IF NOT EXISTS w8_lesion_locations (
         lesion_location_id BIGSERIAL PRIMARY KEY,
         episode_id BIGINT NOT NULL REFERENCES w8_lesion_episodes(episode_id) ON DELETE CASCADE,
@@ -166,32 +174,34 @@ export class LegacyW8Repository {
       )`;
   }
 
-  async findRecord(recordId: number): Promise<{ medical_record_id: number; patient_id: number; status: string } | null> {
+  async findRecord(recordId: number, clinicalOnly = false): Promise<{
+    medical_record_id: number;
+    patient_id: number;
+    status: string;
+    clinical: boolean;
+  } | null> {
     await this.ensureTables();
     const rows = await this.prisma.db.$queryRaw<
-      { medical_record_id: bigint; patient_id: bigint; status: string }[]
-    >`SELECT medical_record_id, patient_id, status FROM w6_medical_records WHERE medical_record_id = ${BigInt(recordId)}`;
-    if (rows[0]) {
-      return {
-        medical_record_id: Number(rows[0].medical_record_id),
-        patient_id: Number(rows[0].patient_id),
-        status: rows[0].status,
-      };
-    }
-    const realRows = await this.prisma.db.$queryRaw<
-      { ma_ho_so: bigint; ma_benh_nhan: bigint; trang_thai: string }[]
-    >`SELECT ma_ho_so, ma_benh_nhan, trang_thai FROM hosobenhan WHERE ma_ho_so = ${BigInt(recordId)} LIMIT 1`;
-    return realRows[0]
+      { medical_record_id: bigint; patient_id: bigint; status: string; clinical: boolean }[]
+    >`
+      SELECT medical_record_id, patient_id, status, false AS clinical
+      FROM w6_medical_records WHERE medical_record_id = ${BigInt(recordId)} AND NOT ${clinicalOnly}
+      UNION ALL
+      SELECT ma_ho_so, ma_benh_nhan, trang_thai, true
+      FROM hosobenhan WHERE ma_ho_so = ${BigInt(recordId)}
+      ORDER BY clinical LIMIT 1`;
+    return rows[0]
       ? {
-          medical_record_id: Number(realRows[0].ma_ho_so),
-          patient_id: Number(realRows[0].ma_benh_nhan),
-          status: realRows[0].trang_thai,
+          ...rows[0],
+          medical_record_id: Number(rows[0].medical_record_id),
+          patient_id: Number(rows[0].patient_id),
         }
       : null;
   }
 
   async createEpisode(input: {
     medicalRecordId: number;
+    clinical: boolean;
     patientId: number;
     name: string;
     occurredAt: string | null;
@@ -205,32 +215,35 @@ export class LegacyW8Repository {
     await this.ensureTables();
     const rows = await this.prisma.db.$queryRaw<EpisodeRow[]>`
       INSERT INTO w8_lesion_episodes (
-        medical_record_id, patient_id, name, occurred_at, context_tags, context_other,
+        medical_record_id, clinical_record_id, patient_id, name, occurred_at, context_tags, context_other,
         medication_name, medication_taken_ago, medication_unit, description
       ) VALUES (
-        ${BigInt(input.medicalRecordId)}, ${BigInt(input.patientId)}, ${input.name},
+        ${input.clinical ? null : BigInt(input.medicalRecordId)},
+        ${input.clinical ? BigInt(input.medicalRecordId) : null},
+        ${BigInt(input.patientId)}, ${input.name},
         ${input.occurredAt}, ${input.contextTags}, ${input.contextOther},
         ${input.medicationName}, ${input.medicationTakenAgo}, ${input.medicationUnit}, ${input.description}
       ) RETURNING *`;
     return toEpisode(rows[0]!);
   }
 
-  async listMyEpisodes(patientId: number, medicalRecordId?: number): Promise<W8EpisodeRecord[]> {
+  async listMyEpisodes(patientId: number, medicalRecordId?: number, clinicalOnly = false): Promise<W8EpisodeRecord[]> {
     await this.ensureTables();
     const mId = medicalRecordId === undefined ? null : BigInt(medicalRecordId);
     const rows = await this.prisma.db.$queryRaw<EpisodeRow[]>`
       SELECT * FROM w8_lesion_episodes
       WHERE patient_id = ${BigInt(patientId)}
-        AND (${mId}::bigint IS NULL OR medical_record_id = ${mId})
+        AND (${mId}::bigint IS NULL OR COALESCE(clinical_record_id, medical_record_id) = ${mId})
+        AND (NOT ${clinicalOnly} OR clinical_record_id IS NOT NULL)
       ORDER BY episode_id DESC`;
     return rows.map(toEpisode);
   }
 
-  async listEpisodesByRecord(recordId: number): Promise<W8EpisodeRecord[]> {
+  async listEpisodesByRecord(recordId: number, clinical: boolean): Promise<W8EpisodeRecord[]> {
     await this.ensureTables();
     const rows = await this.prisma.db.$queryRaw<EpisodeRow[]>`
       SELECT * FROM w8_lesion_episodes
-      WHERE medical_record_id = ${BigInt(recordId)}
+      WHERE CASE WHEN ${clinical} THEN clinical_record_id ELSE medical_record_id END = ${BigInt(recordId)}
       ORDER BY episode_id DESC`;
     return rows.map(toEpisode);
   }

@@ -1,6 +1,6 @@
 # DrMayDay
 
-Hệ thống quản lý khám bệnh và theo dõi bệnh mề đay: API (NestJS), Web cho bác sĩ và quản trị (React), App cho bệnh nhân (Expo).
+Hệ thống quản lý khám bệnh và theo dõi bệnh mề đay: API (NestJS), Web cho bệnh nhân, bác sĩ và quản trị (React), App cho bệnh nhân (Expo).
 
 Tài liệu chuẩn của dự án nằm ở [docs/README.md](docs/README.md). Khi gặp điểm lệch giữa các nguồn, xem [docs/05-mau-thuan-can-chot.md](docs/05-mau-thuan-can-chot.md).
 
@@ -18,6 +18,8 @@ Dành cho người chỉ muốn chạy thử hoặc demo: không cần Node, `pn
 
 4. Mở http://localhost:8080 và đăng nhập Admin `0900000001` / `admin123` hoặc Bác sĩ `0900000002` / `demo1234` (mật khẩu chỉ dùng cho demo).
 
+Bệnh nhân có thể đăng nhập trên cùng địa chỉ bằng tài khoản đang dùng trên mobile, hoặc thử với `0900000005` / `demo1234`.
+
 Tài khoản đủ các vai trò, app bệnh nhân qua Expo Go, đổi cổng khi 8080 bận và xử lý sự cố: [docs/demo/README.md](docs/demo/README.md). Kịch bản demo 5 đến 10 phút: [docs/demo/kich-ban-demo.md](docs/demo/kich-ban-demo.md).
 
 ## Cấu trúc
@@ -25,7 +27,7 @@ Tài khoản đủ các vai trò, app bệnh nhân qua Expo Go, đổi cổng kh
 | Thư mục           | Nội dung                                                                                 |
 | ----------------- | ---------------------------------------------------------------------------------------- |
 | `apps/api`        | API NestJS 12 + Prisma 7, tiền tố `/api/v1`, Swagger ở `/api/v1/docs` (ngoài production) |
-| `apps/web`        | Web bác sĩ và quản trị: React 19, Vite, Ant Design                                       |
+| `apps/web`        | Web bệnh nhân, bác sĩ và quản trị: React 19, Vite, Ant Design                            |
 | `apps/mobile`     | App bệnh nhân: Expo SDK 58, expo-router                                                  |
 | `packages/shared` | Mã phản hồi, API client, kiểm tra dữ liệu dùng chung                                     |
 | `docs/`           | Tài liệu chuẩn, spec và kế hoạch triển khai                                              |

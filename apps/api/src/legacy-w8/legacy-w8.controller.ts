@@ -20,16 +20,18 @@ export class LegacyW8Controller {
   listMyEpisodes(
     @CurrentUser() user: VerifiedJwt,
     @Query('medical_record_id') medicalRecordId?: string,
+    @Query('record_source') recordSource?: string,
   ): Promise<W8EpisodeRecord[]> {
-    return this.w8.listMyEpisodes(Number(user.sub), Number(user.role_id), medicalRecordId);
+    return this.w8.listMyEpisodes(Number(user.sub), Number(user.role_id), medicalRecordId, recordSource === 'clinical');
   }
 
   @Get('lesion-episodes/record/:recordId')
   listEpisodesByRecord(
     @CurrentUser() user: VerifiedJwt,
     @Param('recordId') recordId: string,
+    @Query('record_source') recordSource?: string,
   ): Promise<W8EpisodeRecord[]> {
-    return this.w8.listEpisodesByRecord(Number(user.sub), Number(user.role_id), recordId);
+    return this.w8.listEpisodesByRecord(Number(user.sub), Number(user.role_id), recordId, recordSource === 'clinical');
   }
 
   @Get('lesion-episodes/:id')

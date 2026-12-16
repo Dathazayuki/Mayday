@@ -1,8 +1,8 @@
 import { describeError, isValidVietnamPhone, type LoginRequest } from '@drmayday/shared';
-import { Alert, Button, Form, Input, Typography } from 'antd';
+import { Alert, Button, Form, Input, Space } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
-import { PASSWORD_RESET_NOTICE, type LoginLocationState } from '../auth/login-state';
+import { LOGIN_NOTICES, SIGNUP_NOTICE, type LoginLocationState } from '../auth/login-state';
 import { useAuth } from '../auth/useAuth';
 import { Panel } from '../layout/Panel';
 
@@ -15,13 +15,14 @@ export function LoginPage() {
   const state = location.state as LoginLocationState | null;
   const from = state?.from ?? '/';
   // Giữ thông báo trong state của component để xoá nó khỏi history mà vẫn hiển thị.
-  const [notice] = useState(state?.notice);
+  const [loginState] = useState(state);
+  const notice = loginState?.notice;
 
   // Đổi mật khẩu xong: server đã thu hồi token, nên chỉ cần xoá phiên cục bộ ở đây
   // (trang này không bị RequireAuth chuyển hướng) và bỏ thông báo khỏi history để reload không hiện lại.
   useEffect(() => {
     if (!state?.notice) return;
-    clearSession();
+    if (state.notice !== SIGNUP_NOTICE) clearSession();
     navigate(location.pathname, { replace: true, state: null });
   }, [state?.notice, clearSession, navigate, location.pathname]);
 
@@ -51,17 +52,14 @@ export function LoginPage() {
           <Alert
             type="success"
             showIcon
-            title={
-              notice === PASSWORD_RESET_NOTICE
-                ? 'Đặt lại mật khẩu thành công, vui lòng đăng nhập lại'
-                : 'Đổi mật khẩu thành công, vui lòng đăng nhập lại'
-            }
+            title={LOGIN_NOTICES[notice]}
             style={{ marginBottom: 16 }}
           />
         )}
         {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
         <Form<LoginRequest>
           layout="vertical"
+          initialValues={{ phone: loginState?.phone }}
           onFinish={handleFinish}
           requiredMark={false}
           size="large"
@@ -94,9 +92,10 @@ export function LoginPage() {
             Đăng nhập
           </Button>
         </Form>
-        <Typography.Paragraph style={{ marginTop: 16, marginBottom: 0, textAlign: 'center' }}>
+        <Space wrap style={{ marginTop: 16, justifyContent: 'center', width: '100%' }}>
           <Link to="/forgot-password">Quên mật khẩu?</Link>
-        </Typography.Paragraph>
+          <Link to="/signup">Đăng ký tài khoản bệnh nhân</Link>
+        </Space>
       </Panel>
     </div>
   );

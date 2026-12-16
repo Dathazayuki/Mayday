@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { LegacyW8Repository } from '../legacy-w8/legacy-w8.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface W9AttachmentRecord {
@@ -28,7 +29,10 @@ export interface W9PhotoRecord {
   file_url: string;
   milestone: string;
   itch_score: number | null;
+  pain_score: number | null;
+  burn_score: number | null;
   hives_count: number | null;
+  local_auas: number | null;
   annotated_url: string | null;
   taken_at: string | null;
   created_at: string;
@@ -53,6 +57,7 @@ export interface W9Uas7Record {
   iss7: string;
   hss7: string;
   total_score: string;
+  daily_score: string;
   note: string | null;
   created_at: string;
   updated_at: string;
@@ -83,7 +88,10 @@ interface PhotoRow {
   file_url: string;
   milestone: string;
   itch_score: number | null;
+  pain_score: number | null;
+  burn_score: number | null;
   hives_count: number | null;
+  local_auas: number | null;
   annotated_url: string | null;
   taken_at: string | null;
   created_at: Date;
@@ -101,7 +109,8 @@ interface AnswerImageRow {
 interface Uas7Row {
   id: bigint;
   patient_id: bigint;
-  medical_record_id: bigint;
+  medical_record_id: bigint | null;
+  clinical_record_id: bigint | null;
   score_date: string;
   iss7: number;
   hss7: number;
@@ -147,7 +156,10 @@ function toPhoto(r: PhotoRow): W9PhotoRecord {
     },
     milestone: r.milestone,
     itch_score: r.itch_score,
+    pain_score: r.pain_score,
+    burn_score: r.burn_score,
     hives_count: r.hives_count,
+    local_auas: r.local_auas,
     annotated_url: r.annotated_url,
     taken_at: r.taken_at,
     created_at: r.created_at.toISOString(),
@@ -169,15 +181,17 @@ function toAnswerImage(r: AnswerImageRow): W9AnswerImageRecord {
 
 function toUas7(r: Uas7Row): W9Uas7Record {
   const id = String(r.id);
+  const total = String(r.iss7 + r.hss7);
   return {
     id,
     uas7_id: id,
     patient_id: String(r.patient_id),
-    medical_record_id: String(r.medical_record_id),
+    medical_record_id: String(r.clinical_record_id ?? r.medical_record_id),
     score_date: r.score_date,
     iss7: String(r.iss7),
     hss7: String(r.hss7),
-    total_score: String(r.iss7 + r.hss7),
+    total_score: total,
+    daily_score: total,
     note: r.note,
     created_at: r.created_at.toISOString(),
     updated_at: r.updated_at.toISOString(),
@@ -188,7 +202,10 @@ function toUas7(r: Uas7Row): W9Uas7Record {
 export class LegacyW9Repository {
   private ready?: Promise<void>;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly lesions: LegacyW8Repository,
+  ) {}
 
   async ensureTables(): Promise<void> {
     if (!this.ready) {
@@ -206,20 +223,8 @@ export class LegacyW9Repository {
   }
 
   private async createTables(): Promise<void> {
+    await this.lesions.ensureTables();
     const db = this.prisma.db;
-    await db.$executeRaw`
-      CREATE TABLE IF NOT EXISTS w6_medical_records (
-        medical_record_id BIGSERIAL PRIMARY KEY,
-        patient_id BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-        template_id VARCHAR(50) NOT NULL,
-        status VARCHAR(20) NOT NULL DEFAULT 'pending',
-        assigned_doctor_id BIGINT REFERENCES nguoi(ma_nguoi) ON DELETE SET NULL,
-        created_by BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-        instructions TEXT,
-        completed_at TIMESTAMPTZ,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`;
     await db.$executeRaw`
       CREATE TABLE IF NOT EXISTS w6_medical_record_answers (
         id BIGSERIAL PRIMARY KEY,
@@ -229,36 +234,6 @@ export class LegacyW9Repository {
         answer_text TEXT,
         answer_value JSONB,
         answered_by BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`;
-    await db.$executeRaw`
-      CREATE TABLE IF NOT EXISTS w8_lesion_episodes (
-        episode_id BIGSERIAL PRIMARY KEY,
-        medical_record_id BIGINT NOT NULL REFERENCES w6_medical_records(medical_record_id) ON DELETE CASCADE,
-        patient_id BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-        name VARCHAR(255) NOT NULL,
-        occurred_at TEXT,
-        context_tags TEXT,
-        context_other TEXT,
-        medication_name VARCHAR(255),
-        medication_taken_ago VARCHAR(50),
-        medication_unit VARCHAR(50),
-        description TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`;
-    await db.$executeRaw`
-      CREATE TABLE IF NOT EXISTS w8_lesion_locations (
-        lesion_location_id BIGSERIAL PRIMARY KEY,
-        episode_id BIGINT NOT NULL REFERENCES w8_lesion_episodes(episode_id) ON DELETE CASCADE,
-        body_part VARCHAR(100) NOT NULL,
-        occurred_at TEXT,
-        context_tags TEXT,
-        context_other TEXT,
-        medication_name VARCHAR(255),
-        medication_taken_ago VARCHAR(50),
-        medication_unit VARCHAR(50),
         created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`;
@@ -298,6 +273,11 @@ export class LegacyW9Repository {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       )`;
     await db.$executeRaw`
+      ALTER TABLE w9_lesion_photos
+        ADD COLUMN IF NOT EXISTS pain_score INTEGER,
+        ADD COLUMN IF NOT EXISTS burn_score INTEGER,
+        ADD COLUMN IF NOT EXISTS local_auas INTEGER`;
+    await db.$executeRaw`
       CREATE TABLE IF NOT EXISTS w9_answer_images (
         id BIGSERIAL PRIMARY KEY,
         answer_id BIGINT NOT NULL REFERENCES w6_medical_record_answers(id) ON DELETE CASCADE,
@@ -319,6 +299,10 @@ export class LegacyW9Repository {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (patient_id, score_date)
       )`;
+    await db.$executeRaw`
+      ALTER TABLE w9_uas7_scores
+        ALTER COLUMN medical_record_id DROP NOT NULL,
+        ADD COLUMN IF NOT EXISTS clinical_record_id BIGINT REFERENCES hosobenhan(ma_ho_so) ON DELETE CASCADE`;
   }
 
   // ---- Attachments ----
@@ -379,7 +363,7 @@ export class LegacyW9Repository {
         FROM w9_lesion_photos p
         JOIN w8_lesion_episodes e ON e.episode_id = p.episode_id
         LEFT JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
-        LEFT JOIN hosobenhan h ON h.ma_ho_so = e.medical_record_id
+        LEFT JOIN hosobenhan h ON h.ma_ho_so = e.clinical_record_id
         WHERE p.attachment_id = ${BigInt(id)}
           AND (r.medical_record_id IS NOT NULL OR h.ma_ho_so IS NOT NULL)
         LIMIT 1`,
@@ -410,7 +394,10 @@ export class LegacyW9Repository {
     fileUrl: string;
     milestone: string;
     itchScore: number | null;
+    painScore: number | null;
+    burnScore: number | null;
     hivesCount: number | null;
+    localAuas: number | null;
     annotatedUrl: string | null;
     takenAt: string | null;
   }): Promise<W9PhotoRecord> {
@@ -418,13 +405,14 @@ export class LegacyW9Repository {
     const rows = await this.prisma.db.$queryRaw<PhotoRow[]>`
       INSERT INTO w9_lesion_photos (
         episode_id, lesion_location_id, attachment_id, file_url, milestone,
-        itch_score, hives_count, annotated_url, taken_at
+        itch_score, pain_score, burn_score, hives_count, local_auas, annotated_url, taken_at
       ) VALUES (
         ${BigInt(input.episodeId)},
         ${input.locationId === null ? null : BigInt(input.locationId)},
         ${BigInt(input.attachmentId)},
         ${input.fileUrl}, ${input.milestone},
-        ${input.itchScore}, ${input.hivesCount}, ${input.annotatedUrl}, ${input.takenAt}
+        ${input.itchScore}, ${input.painScore}, ${input.burnScore}, ${input.hivesCount},
+        ${input.localAuas}, ${input.annotatedUrl}, ${input.takenAt}
       ) RETURNING *`;
     return toPhoto(rows[0]!);
   }
@@ -448,7 +436,10 @@ export class LegacyW9Repository {
     changes: Partial<{
       milestone: string;
       itch_score: number | null;
+      pain_score: number | null;
+      burn_score: number | null;
       hives_count: number | null;
+      local_auas: number | null;
       annotated_url: string | null;
       taken_at: string | null;
     }>,
@@ -460,7 +451,10 @@ export class LegacyW9Repository {
       UPDATE w9_lesion_photos
       SET milestone = ${changes.milestone !== undefined ? changes.milestone : cur.milestone},
           itch_score = ${changes.itch_score !== undefined ? changes.itch_score : cur.itch_score},
+          pain_score = ${changes.pain_score !== undefined ? changes.pain_score : cur.pain_score},
+          burn_score = ${changes.burn_score !== undefined ? changes.burn_score : cur.burn_score},
           hives_count = ${changes.hives_count !== undefined ? changes.hives_count : cur.hives_count},
+          local_auas = ${changes.local_auas !== undefined ? changes.local_auas : cur.local_auas},
           annotated_url = ${changes.annotated_url !== undefined ? changes.annotated_url : cur.annotated_url},
           taken_at = ${changes.taken_at !== undefined ? changes.taken_at : cur.taken_at},
           updated_at = CURRENT_TIMESTAMP
@@ -548,36 +542,41 @@ export class LegacyW9Repository {
 
   // ---- UAS7 ----
 
-  async findActiveRecordForPatient(patientId: number): Promise<{ medical_record_id: number; status: string } | null> {
+  async findActiveRecordForPatient(patientId: number, clinicalOnly = false): Promise<{ medical_record_id: number; status: string } | null> {
     await this.ensureTables();
     const rows = await this.prisma.db.$queryRaw<{ medical_record_id: bigint; status: string }[]>`
-      SELECT medical_record_id, status FROM w6_medical_records
-      WHERE patient_id = ${BigInt(patientId)} AND status = 'in_progress'
-      ORDER BY medical_record_id DESC LIMIT 1`;
+      SELECT medical_record_id, status, false AS clinical
+      FROM w6_medical_records
+      WHERE patient_id = ${BigInt(patientId)} AND status = 'in_progress' AND NOT ${clinicalOnly}
+      UNION ALL
+      SELECT ma_ho_so, trang_thai, true
+      FROM hosobenhan
+      WHERE ma_benh_nhan = ${BigInt(patientId)} AND trang_thai = 'in_progress'
+      ORDER BY clinical, medical_record_id DESC LIMIT 1`;
     return rows[0] ? { medical_record_id: Number(rows[0].medical_record_id), status: rows[0].status } : null;
-  }
-
-  async uas7DateExists(patientId: number, scoreDate: string): Promise<boolean> {
-    await this.ensureTables();
-    const rows = await this.prisma.db.$queryRaw<{ id: bigint }[]>`
-      SELECT id FROM w9_uas7_scores WHERE patient_id = ${BigInt(patientId)} AND score_date = ${scoreDate}`;
-    return rows.length > 0;
   }
 
   async createUas7(input: {
     patientId: number;
     medicalRecordId: number;
+    clinical: boolean;
     scoreDate: string;
     iss7: number;
     hss7: number;
     note: string | null;
-  }): Promise<W9Uas7Record> {
+  }): Promise<W9Uas7Record | null> {
     await this.ensureTables();
     const rows = await this.prisma.db.$queryRaw<Uas7Row[]>`
-      INSERT INTO w9_uas7_scores (patient_id, medical_record_id, score_date, iss7, hss7, note)
-      VALUES (${BigInt(input.patientId)}, ${BigInt(input.medicalRecordId)}, ${input.scoreDate}, ${input.iss7}, ${input.hss7}, ${input.note})
+      INSERT INTO w9_uas7_scores (patient_id, medical_record_id, clinical_record_id, score_date, iss7, hss7, note)
+      VALUES (
+        ${BigInt(input.patientId)},
+        ${input.clinical ? null : BigInt(input.medicalRecordId)},
+        ${input.clinical ? BigInt(input.medicalRecordId) : null},
+        ${input.scoreDate}, ${input.iss7}, ${input.hss7}, ${input.note}
+      )
+      ON CONFLICT (patient_id, score_date) DO NOTHING
       RETURNING *`;
-    return toUas7(rows[0]!);
+    return rows[0] ? toUas7(rows[0]) : null;
   }
 
   async listUas7ByPatient(patientId: number): Promise<W9Uas7Record[]> {
@@ -611,26 +610,8 @@ export class LegacyW9Repository {
     return rows[0] ? { user_id: Number(rows[0].ma_nguoi), role_name: rows[0].ten_vai_tro } : null;
   }
 
-  async findRecord(recordId: number): Promise<{ medical_record_id: number; patient_id: number; status: string } | null> {
-    await this.ensureTables();
-    const rows = await this.prisma.db.$queryRaw<{ medical_record_id: bigint; patient_id: bigint; status: string }[]>`
-      SELECT medical_record_id, patient_id, status FROM w6_medical_records WHERE medical_record_id = ${BigInt(recordId)}`;
-    if (rows[0]) {
-      return {
-        medical_record_id: Number(rows[0].medical_record_id),
-        patient_id: Number(rows[0].patient_id),
-        status: rows[0].status,
-      };
-    }
-    const realRows = await this.prisma.db.$queryRaw<{ ma_ho_so: bigint; ma_benh_nhan: bigint; trang_thai: string }[]>`
-      SELECT ma_ho_so, ma_benh_nhan, trang_thai FROM hosobenhan WHERE ma_ho_so = ${BigInt(recordId)} LIMIT 1`;
-    return realRows[0]
-      ? {
-          medical_record_id: Number(realRows[0].ma_ho_so),
-          patient_id: Number(realRows[0].ma_benh_nhan),
-          status: realRows[0].trang_thai,
-        }
-      : null;
+  findRecord(recordId: number, clinicalOnly = false) {
+    return this.lesions.findRecord(recordId, clinicalOnly);
   }
 
   async findQuestion(questionId: string): Promise<boolean> {
@@ -652,11 +633,11 @@ export class LegacyW9Repository {
     const rows = await this.prisma.db.$queryRaw<
       { episode_id: bigint; medical_record_id: bigint; patient_id: bigint; status: string }[]
     >`
-      SELECT e.episode_id, e.medical_record_id, e.patient_id,
+      SELECT e.episode_id, COALESCE(e.clinical_record_id, e.medical_record_id) AS medical_record_id, e.patient_id,
         COALESCE(r.status, h.trang_thai) AS status
       FROM w8_lesion_episodes e
       LEFT JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
-      LEFT JOIN hosobenhan h ON h.ma_ho_so = e.medical_record_id
+      LEFT JOIN hosobenhan h ON h.ma_ho_so = e.clinical_record_id
       WHERE e.episode_id = ${BigInt(episodeId)}
         AND (r.medical_record_id IS NOT NULL OR h.ma_ho_so IS NOT NULL)`;
     return rows[0]
@@ -684,7 +665,7 @@ export class LegacyW9Repository {
       FROM w8_lesion_locations l
       JOIN w8_lesion_episodes e ON e.episode_id = l.episode_id
       LEFT JOIN w6_medical_records r ON r.medical_record_id = e.medical_record_id
-      LEFT JOIN hosobenhan h ON h.ma_ho_so = e.medical_record_id
+      LEFT JOIN hosobenhan h ON h.ma_ho_so = e.clinical_record_id
       WHERE l.lesion_location_id = ${BigInt(locationId)}
         AND (r.medical_record_id IS NOT NULL OR h.ma_ho_so IS NOT NULL)`;
     return rows[0]

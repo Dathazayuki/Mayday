@@ -7,6 +7,7 @@ export interface Uas7EligibilityData {
 /** POST /api/v1/uas7-scores — điểm truyền dạng chuỗi số "0".."3". */
 export interface CreateUas7ScoreRequest {
   medical_record_id: string;
+  record_source?: 'clinical';
   score_date: string;
   iss7: string;
   hss7: string;

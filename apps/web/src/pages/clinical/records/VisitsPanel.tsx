@@ -28,13 +28,15 @@ function visitTitle(visit: VisitData): string {
 export function VisitsPanel({
   record,
   onAddVisit,
+  readOnly = false,
 }: {
   record: MedicalRecordData;
-  onAddVisit: () => void;
+  onAddVisit?: () => void;
+  readOnly?: boolean;
 }) {
   const { data, error, isPending } = useVisits(record.medical_record_id);
   const { hash } = useLocation();
-  const allowed = record.allowed_actions;
+  const allowed = readOnly ? [] : record.allowed_actions;
 
   useEffect(() => {
     if (hash === `#${VISITS_ANCHOR}` && !isPending) {
@@ -46,8 +48,8 @@ export function VisitsPanel({
     <Panel
       id={VISITS_ANCHOR}
       role="region"
-      aria-label="Phiên khám"
-      title="Phiên khám"
+      aria-label={readOnly ? 'Các lần khám' : 'Phiên khám'}
+      title={readOnly ? 'Các lần khám' : 'Phiên khám'}
       extra={
         allowed.includes('add_visit') ? (
           <Button size="small" type="primary" onClick={onAddVisit}>
@@ -66,7 +68,7 @@ export function VisitsPanel({
             label: visitTitle(visit),
             children: (
               <VisitForm
-                visit={visit}
+                visit={readOnly ? { ...visit, details: null } : visit}
                 recordType={record.record_type}
                 editable={allowed.includes('edit_visits')}
               />

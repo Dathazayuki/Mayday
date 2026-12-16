@@ -1,6 +1,8 @@
 import { Injectable, StreamableFile } from '@nestjs/common';
+import { vietnamDate } from '@drmayday/shared';
 import { AppException, notFound } from '../common/app.exception.js';
 import { MAX_ID } from '../common/id.js';
+import { parseLesionTimestamp } from '../common/lesion-timestamp.js';
 import { RolesRepository } from '../roles/roles.repository.js';
 import { testHooksEnabled, testHooksState } from '../test-hooks/test-hooks.state.js';
 import {
@@ -91,6 +93,15 @@ function parseScore03(val: unknown, field: string, errCode: '5003' | '5004'): nu
   return n;
 }
 
+function parsePhotoScore(value: unknown, field: string, max: number, rangeCode: '2003' | '7007'): number | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new AppException('2002', { field });
+  if (!/^-?\d+$/.test(value)) throw new AppException('2003', { field });
+  const score = Number(value);
+  if (score < 0 || score > max) throw new AppException(rangeCode, { field });
+  return score;
+}
+
 function severityLabel(weekScore: number): string {
   if (weekScore <= 0) return 'Không có';
   if (weekScore <= 15) return 'Nhẹ';
@@ -177,7 +188,7 @@ export class LegacyW9Service {
     if (body.medical_record_id !== undefined && body.medical_record_id !== null && body.medical_record_id !== '') {
       medicalRecordId = parseBodyId(body.medical_record_id, 'medical_record_id', false) ?? null;
       if (medicalRecordId !== null) {
-        const rec = await this.repo.findRecord(medicalRecordId);
+        const rec = await this.repo.findRecord(medicalRecordId, body.record_source === 'clinical');
         if (!rec) throw notFound();
         this.assertOwnerOrStaff(roleName, userId, rec.patient_id);
       }
@@ -354,12 +365,9 @@ export class LegacyW9Service {
       hivesCount = n;
     }
 
-    if (body.local_auas !== undefined && body.local_auas !== null) {
-      if (typeof body.local_auas !== 'string') throw new AppException('2002', { field: 'local_auas' });
-      if (!/^-?\d+$/.test(body.local_auas)) throw new AppException('2003', { field: 'local_auas' });
-      const n = Number(body.local_auas);
-      if (n < 0 || n > 100) throw new AppException('2003', { field: 'local_auas' });
-    }
+    const localAuas = parsePhotoScore(body.local_auas, 'local_auas', 100, '2003');
+    const painScore = parsePhotoScore(body.pain_score, 'pain_score', 10, '7007');
+    const burnScore = parsePhotoScore(body.burn_score, 'burn_score', 10, '7007');
 
     let annotatedUrl: string | null = null;
     if (body.annotated_url !== undefined && body.annotated_url !== null) {
@@ -377,7 +385,7 @@ export class LegacyW9Service {
     let takenAt: string | null = null;
     if (body.taken_at !== undefined && body.taken_at !== null) {
       if (typeof body.taken_at !== 'string') throw new AppException('2002', { field: 'taken_at' });
-      const parsed = Date.parse(body.taken_at.trim().replace(' ', 'T'));
+      const parsed = parseLesionTimestamp(body.taken_at);
       if (!DATETIME_RE.test(body.taken_at.trim()) || Number.isNaN(parsed)) {
         throw new AppException('2006', { field: 'taken_at' });
       }
@@ -407,7 +415,10 @@ export class LegacyW9Service {
       fileUrl: att.file_url,
       milestone: body.milestone,
       itchScore,
+      painScore,
+      burnScore,
       hivesCount,
+      localAuas,
       annotatedUrl,
       takenAt,
     });
@@ -433,7 +444,7 @@ export class LegacyW9Service {
     const photoId = parseParamId(photoIdRaw, 'photo_id');
     const body = asObj(rawBody);
 
-    const editable = ['milestone', 'itch_score', 'hives_count', 'local_auas', 'annotated_url', 'taken_at'];
+    const editable = ['milestone', 'itch_score', 'pain_score', 'burn_score', 'hives_count', 'local_auas', 'annotated_url', 'taken_at'];
     if (!editable.some((k) => body[k] !== undefined)) {
       throw new AppException('2001');
     }
@@ -441,7 +452,10 @@ export class LegacyW9Service {
     const changes: Partial<{
       milestone: string;
       itch_score: number | null;
+      pain_score: number | null;
+      burn_score: number | null;
       hives_count: number | null;
+      local_auas: number | null;
       annotated_url: string | null;
       taken_at: string | null;
     }> = {};
@@ -474,11 +488,9 @@ export class LegacyW9Service {
         changes.hives_count = n;
       }
     }
-    if (body.local_auas !== undefined && body.local_auas !== null) {
-      if (typeof body.local_auas !== 'string') throw new AppException('2002', { field: 'local_auas' });
-      if (!/^-?\d+$/.test(body.local_auas)) throw new AppException('2003', { field: 'local_auas' });
-      const n = Number(body.local_auas);
-      if (n < 0 || n > 100) throw new AppException('2003', { field: 'local_auas' });
+    if (body.local_auas !== undefined) changes.local_auas = parsePhotoScore(body.local_auas, 'local_auas', 100, '2003');
+    for (const field of ['pain_score', 'burn_score'] as const) {
+      if (body[field] !== undefined) changes[field] = parsePhotoScore(body[field], field, 10, '7007');
     }
     if (body.annotated_url !== undefined) {
       if (body.annotated_url === null) {
@@ -500,7 +512,7 @@ export class LegacyW9Service {
         changes.taken_at = null;
       } else {
         if (typeof body.taken_at !== 'string') throw new AppException('2002', { field: 'taken_at' });
-        const parsed = Date.parse(body.taken_at.trim().replace(' ', 'T'));
+        const parsed = parseLesionTimestamp(body.taken_at);
         if (!DATETIME_RE.test(body.taken_at.trim()) || Number.isNaN(parsed)) {
           throw new AppException('2006', { field: 'taken_at' });
         }
@@ -665,6 +677,7 @@ export class LegacyW9Service {
     callerId: number,
     roleId: number,
     patientIdQuery?: string,
+    clinicalOnly = false,
   ): Promise<{ eligible: string; medical_record_id: string | null }> {
     const roleName = await this.roleOf(roleId);
     if (roleName !== 'benh_nhan') throw new AppException('3104');
@@ -672,7 +685,7 @@ export class LegacyW9Service {
       const qId = parseParamId(patientIdQuery, 'patient_id');
       if (qId !== callerId) throw new AppException('3106');
     }
-    const active = await this.repo.findActiveRecordForPatient(callerId);
+    const active = await this.repo.findActiveRecordForPatient(callerId, clinicalOnly);
     if (!active) {
       return { eligible: 'false', medical_record_id: null };
     }
@@ -690,7 +703,7 @@ export class LegacyW9Service {
     }
     if (typeof body.score_date !== 'string') throw new AppException('2002', { field: 'score_date' });
     if (!isValidIsoDate(body.score_date)) throw new AppException('2006', { field: 'score_date' });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = vietnamDate();
     if (body.score_date > today) throw new AppException('2003', { field: 'score_date' });
 
     const iss7 = parseScore03(body.iss7, 'iss7', '5003');
@@ -705,7 +718,14 @@ export class LegacyW9Service {
       note = body.note;
     }
 
-    const rec = await this.repo.findRecord(medicalRecordId);
+    const clinicalOnly = body.record_source === 'clinical';
+    let rec = await this.repo.findRecord(medicalRecordId, clinicalOnly);
+    if (!clinicalOnly && rec && !rec.clinical && (rec.patient_id !== callerId || rec.status !== 'in_progress')) {
+      const clinicalRecord = await this.repo.findRecord(medicalRecordId, true);
+      if (clinicalRecord?.patient_id === callerId && clinicalRecord.status === 'in_progress') {
+        rec = clinicalRecord;
+      }
+    }
     if (!rec) throw notFound();
     if (rec.patient_id !== callerId) throw new AppException('3106');
     if (rec.status === 'pending' || rec.status === 'draft') {
@@ -715,18 +735,17 @@ export class LegacyW9Service {
       throw new AppException('4003');
     }
 
-    if (await this.repo.uas7DateExists(callerId, body.score_date)) {
-      throw new AppException('5002');
-    }
-
-    return this.repo.createUas7({
+    const created = await this.repo.createUas7({
       patientId: callerId,
       medicalRecordId,
+      clinical: rec.clinical,
       scoreDate: body.score_date,
       iss7,
       hss7,
       note,
     });
+    if (!created) throw new AppException('5002');
+    return created;
   }
 
   async listUas7ByPatient(callerId: number, roleId: number, patientIdRaw: string): Promise<W9Uas7Record[]> {
@@ -760,7 +779,7 @@ export class LegacyW9Service {
     if (!target) throw notFound();
     this.assertOwnerOrStaff(roleName, callerId, patientId);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = vietnamDate();
     let startDate: string;
     let endDate: string;
     if (startDateRaw !== undefined && startDateRaw.trim() !== '') {

@@ -88,8 +88,10 @@ function setup(routes: Record<string, () => Response>) {
   return urls;
 }
 
+const RECORD_LESIONS_PATH = '/lesion-episodes/record/101?record_source=clinical';
+
 const DETAIL_ROUTES = {
-  '/lesion-episodes/record/101': () => okResponse([LIST_ITEM]),
+  [RECORD_LESIONS_PATH]: () => okResponse([LIST_ITEM]),
   '/lesion-episodes/31': () => okResponse(EPISODE),
   '/lesion-locations/episode/31': () => okResponse(LOCATIONS),
   '/lesion-photos/location/41': () => okResponse(PHOTOS),
@@ -103,11 +105,11 @@ describe('LesionPanel', () => {
     expect(screen.getByText('Sau ăn hải sản')).toBeInTheDocument();
     expect(screen.getByText('Mẩn đỏ ở tay')).toBeInTheDocument();
     expect(screen.getByText('14/11/2026 19:30')).toBeInTheDocument();
-    expect(urls).toEqual([`${BASE}/lesion-episodes/record/101`]);
+    expect(urls).toEqual([`${BASE}${RECORD_LESIONS_PATH}`]);
   });
 
   it('chưa có đợt nào thì hiện trạng thái trống', async () => {
-    setup({ '/lesion-episodes/record/101': () => okResponse([]) });
+    setup({ [RECORD_LESIONS_PATH]: () => okResponse([]) });
     expect(
       await screen.findByText('Bệnh nhân chưa ghi nhận đợt tổn thương nào'),
     ).toBeInTheDocument();
@@ -157,7 +159,7 @@ describe('LesionPanel', () => {
   });
 
   it('lỗi 3101 hiện bằng describeError', async () => {
-    setup({ '/lesion-episodes/record/101': () => errorResponse(403, '3101') });
+    setup({ [RECORD_LESIONS_PATH]: () => errorResponse(403, '3101') });
     expect(await screen.findByRole('alert')).toHaveTextContent('Không có quyền thực hiện thao tác');
   });
 });

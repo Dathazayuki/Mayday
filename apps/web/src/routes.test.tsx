@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { UNAUTHENTICATED_EVENT } from './api';
 import { AppRoutes } from './routes';
 import { dashboardSummary } from './test/dashboard-fixture';
-import { errorResponse, jsonResponse, okResponse, renderApp, seedSession } from './test/helpers';
+import {
+  STAFF_USER,
+  errorResponse,
+  jsonResponse,
+  okResponse,
+  renderApp,
+  seedSession,
+} from './test/helpers';
 import { medicalRecord } from './test/medical-record-fixture';
 
 function renderAt(path: string) {
@@ -125,6 +132,7 @@ describe('Định tuyến và đăng nhập', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderAt('/');
     const user = userEvent.setup();
+    await screen.findByText('Phiên khám hôm nay');
 
     await user.click(await screen.findByLabelText(/Tài khoản/));
     expect(await screen.findByText('Hồ sơ cá nhân')).toBeInTheDocument();
@@ -166,7 +174,15 @@ describe('Định tuyến và đăng nhập', () => {
 
   it('menu "Quản trị hệ thống" ẩn khi không phải admin (3102), vẫn còn phiên', async () => {
     seedSession();
-    const fetchMock = vi.fn(() => Promise.resolve(errorResponse(403, '3102')));
+    const fetchMock = vi.fn(
+      withDashboard((url) =>
+        url.endsWith('/profile')
+          ? okResponse()
+          : url.includes('/notifications')
+            ? okResponse([])
+            : errorResponse(403, '3102'),
+      ),
+    );
     vi.stubGlobal('fetch', fetchMock);
     renderAt('/');
     expect(await screen.findByText('Khám và điều trị')).toBeInTheDocument();
@@ -179,7 +195,9 @@ describe('Định tuyến và đăng nhập', () => {
     seedSession();
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(errorResponse(403, '3102'))),
+      vi.fn((url: string) =>
+        Promise.resolve(url.endsWith('/profile') ? okResponse() : errorResponse(403, '3102')),
+      ),
     );
     renderAt('/admin/users');
     expect(await screen.findByText('Bạn không có quyền truy cập trang này')).toBeInTheDocument();
@@ -187,19 +205,23 @@ describe('Định tuyến và đăng nhập', () => {
     expect(screen.getByLabelText('Mở menu')).toBeInTheDocument();
   });
 
-  it('menu "Khám và điều trị" ẩn với bệnh nhân (hồ sơ có trường bệnh nhân)', async () => {
+  it('bệnh nhân vào trang chủ với menu bệnh nhân và không gọi API Tổng quan của nhân viên', async () => {
     seedSession();
     const fetchMock = vi.fn((url: string) =>
       Promise.resolve(
         String(url).endsWith('/profile')
           ? okResponse({ user_id: 1, full_name: 'Nguyễn Văn An', year_of_birth: 1990 })
-          : errorResponse(403, '3102'),
+          : okResponse([]),
       ),
     );
     vi.stubGlobal('fetch', fetchMock);
     renderAt('/');
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByText('Khám và điều trị')).not.toBeInTheDocument());
+    expect(await screen.findByRole('heading', { name: 'Trang chủ' })).toBeInTheDocument();
+    expect(screen.getByText('Theo dõi sức khỏe')).toBeInTheDocument();
+    expect(screen.queryByText('Khám và điều trị')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain(
+      'http://localhost:3000/api/v1/dashboard/summary',
+    );
   });
 
   it('vào /medical-records mở trang bệnh án ở chế độ cột (spec B, mục 8.5)', async () => {
@@ -260,7 +282,9 @@ describe('Định tuyến và đăng nhập', () => {
     seedSession();
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(errorResponse(403, '3102'))),
+      vi.fn((url: string) =>
+        Promise.resolve(url.endsWith('/profile') ? okResponse() : errorResponse(403, '3102')),
+      ),
     );
     renderAt('/admin/facilities');
     expect(await screen.findByText('Bạn không có quyền truy cập trang này')).toBeInTheDocument();
@@ -271,11 +295,14 @@ describe('Định tuyến và đăng nhập', () => {
     seedSession();
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => new Promise<Response>(() => undefined)),
+      vi.fn((url: string) =>
+        url.endsWith('/profile')
+          ? Promise.resolve(okResponse())
+          : new Promise<Response>(() => undefined),
+      ),
     );
     const { container } = renderAt('/admin/facilities');
-    await screen.findByText('Nguyễn Văn An');
-    expect(container.querySelector('.ant-spin')).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelector('.ant-spin')).toBeInTheDocument());
     expect(screen.queryByText('Bạn không có quyền truy cập trang này')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Chi nhánh' })).not.toBeInTheDocument();
   });
@@ -338,4 +365,59 @@ describe('Định tuyến và đăng nhập', () => {
     renderAt('/patients/7');
     expect(await screen.findByRole('heading', { name: 'LÊ THỊ MAI' })).toBeInTheDocument();
   });
+
+  it('bệnh nhân chỉ tải lịch sử bệnh án của mình và xem chi tiết ở chế độ bệnh nhân', async () => {
+    seedSession();
+    const record = medicalRecord({
+      patient_id: 1,
+      details: null,
+      status: 'pending',
+      allowed_actions: ['edit', 'cancel'],
+      instructions: 'Dặn dò mẫu',
+    });
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith('/profile')
+          ? okResponse({ ...STAFF_USER, year_of_birth: null })
+          : url.endsWith('/medical_records/patients/1/history')
+            ? okResponse([record])
+            : url.endsWith(`/medical_records/${record.medical_record_id}`)
+              ? okResponse(record)
+              : okResponse([]),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderAt('/medical-records');
+
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('link', { name: `Bệnh án #${record.medical_record_id}` }),
+    );
+    expect(await screen.findByText('Dặn dò mẫu')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sửa Thông tin bạn đã khai' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Huỷ bệnh án' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/medical_records/all'))).toBe(false);
+  });
+
+  it.each(['/patients/7', '/admin/users'])(
+    'bệnh nhân truy cập %s thấy 403 và không gọi API của nhân viên',
+    async (path) => {
+      seedSession();
+      const fetchMock = vi.fn((url: string) =>
+        Promise.resolve(
+          url.endsWith('/profile')
+            ? okResponse({ ...STAFF_USER, year_of_birth: null })
+            : okResponse([]),
+        ),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      renderAt(path);
+      expect(await screen.findByText('Bạn không có quyền truy cập trang này')).toBeInTheDocument();
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          /\/(?:roles|doctor\/patients|admin\/users)(?:\/|\?|$)/.test(url),
+        ),
+      ).toBe(false);
+    },
+  );
 });

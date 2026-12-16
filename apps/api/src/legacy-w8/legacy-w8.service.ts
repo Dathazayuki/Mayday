@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app.exception.js';
 import { MAX_ID } from '../common/id.js';
+import { parseLesionTimestamp } from '../common/lesion-timestamp.js';
 import { RolesRepository } from '../roles/roles.repository.js';
 import {
   LegacyW8Repository,
@@ -9,7 +10,7 @@ import {
 } from './legacy-w8.repository.js';
 
 const HTML_TAG_RE = /<[a-zA-Z!/][^>]*>/;
-const VALID_MED_UNITS = new Set(['minute', 'hour', 'day', 'week', 'month']);
+const VALID_MED_UNITS = new Set(['minute', 'hour', 'day', 'week', 'month', 'year']);
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function asObj(body: unknown): Record<string, unknown> {
@@ -70,7 +71,7 @@ function validateOccurredAt(val: unknown): string | null | undefined {
   if (typeof val !== 'string') throw new AppException('2002', { field: 'occurred_at' });
   const trimmed = val.trim();
   if (!DATETIME_RE.test(trimmed)) throw new AppException('2006', { field: 'occurred_at' });
-  const parsed = Date.parse(trimmed.replace(' ', 'T'));
+  const parsed = parseLesionTimestamp(trimmed);
   if (Number.isNaN(parsed)) throw new AppException('2006', { field: 'occurred_at' });
   if (parsed > Date.now() + 60_000) throw new AppException('2003', { field: 'occurred_at' });
   return val;
@@ -179,13 +180,14 @@ export class LegacyW8Service {
     assertMedPair(medicationTakenAgo, medicationUnit);
     const description = validateOptionalText(body.description, 'description', 1000) ?? null;
 
-    const rec = await this.repo.findRecord(recordId);
+    const rec = await this.repo.findRecord(recordId, body.record_source === 'clinical');
     if (!rec) throw notFound();
     this.assertOwnerOrStaff(roleName, userId, rec.patient_id);
     this.assertOpenRecord(rec.status);
 
     return this.repo.createEpisode({
       medicalRecordId: rec.medical_record_id,
+      clinical: rec.clinical,
       patientId: rec.patient_id,
       name: body.name,
       occurredAt,
@@ -198,20 +200,21 @@ export class LegacyW8Service {
     });
   }
 
-  async listMyEpisodes(userId: number, roleId: number, medicalRecordIdRaw?: string): Promise<W8EpisodeRecord[]> {
+  async listMyEpisodes(userId: number, roleId: number, medicalRecordIdRaw?: string, clinicalOnly = false): Promise<W8EpisodeRecord[]> {
     const roleName = await this.roleOf(roleId);
     if (roleName !== 'benh_nhan') throw new AppException('3104');
     const recordId = parsePositiveId(medicalRecordIdRaw, 'medical_record_id', false);
-    return this.repo.listMyEpisodes(userId, recordId);
+    return this.repo.listMyEpisodes(userId, recordId, clinicalOnly);
   }
 
-  async listEpisodesByRecord(_userId: number, roleId: number, recordIdRaw: string): Promise<W8EpisodeRecord[]> {
+  async listEpisodesByRecord(_userId: number, roleId: number, recordIdRaw: string, clinicalOnly = false): Promise<W8EpisodeRecord[]> {
     const roleName = await this.roleOf(roleId);
     if (roleName === 'benh_nhan') throw new AppException('3101');
     const recordId = parseParamId(recordIdRaw, 'medical_record_id');
-    const rec = await this.repo.findRecord(recordId);
+    const rec = await this.repo.findRecord(recordId, clinicalOnly);
     if (!rec) throw notFound();
-    return this.repo.listEpisodesByRecord(recordId);
+    const episodes = await this.repo.listEpisodesByRecord(recordId, rec.clinical);
+    return episodes.map((episode) => ({ ...episode, id: episode.episode_id }));
   }
 
   async getEpisode(userId: number, roleId: number, episodeIdRaw: string): Promise<W8EpisodeRecord> {
@@ -220,8 +223,11 @@ export class LegacyW8Service {
     const ep = await this.repo.findEpisode(episodeId);
     if (!ep) throw notFound();
     this.assertOwnerOrStaff(roleName, userId, Number(ep.patient_id));
-    const locations = await this.repo.listLocationsByEpisode(episodeId);
-    return { ...ep, locations };
+    const [locations, record] = await Promise.all([
+      this.repo.listLocationsByEpisode(episodeId),
+      this.repo.findRecord(Number(ep.medical_record_id), ep.record_source === 'clinical'),
+    ]);
+    return { ...ep, locations, record_status: record?.status };
   }
 
   async updateEpisode(
@@ -281,7 +287,7 @@ export class LegacyW8Service {
     const ep = await this.repo.findEpisode(episodeId);
     if (!ep) throw notFound();
     this.assertOwnerOrStaff(roleName, userId, Number(ep.patient_id));
-    const rec = await this.repo.findRecord(Number(ep.medical_record_id));
+    const rec = await this.repo.findRecord(Number(ep.medical_record_id), ep.record_source === 'clinical');
     if (!rec) throw notFound();
     this.assertOpenRecord(rec.status);
 
@@ -301,7 +307,7 @@ export class LegacyW8Service {
     const ep = await this.repo.findEpisode(episodeId);
     if (!ep) throw notFound();
     this.assertOwnerOrStaff(roleName, userId, Number(ep.patient_id));
-    const rec = await this.repo.findRecord(Number(ep.medical_record_id));
+    const rec = await this.repo.findRecord(Number(ep.medical_record_id), ep.record_source === 'clinical');
     if (rec) this.assertOpenRecord(rec.status);
     await this.repo.deleteEpisode(episodeId);
   }
@@ -337,7 +343,7 @@ export class LegacyW8Service {
     const ep = await this.repo.findEpisode(episodeId);
     if (!ep) throw notFound();
     this.assertOwnerOrStaff(roleName, userId, Number(ep.patient_id));
-    const rec = await this.repo.findRecord(Number(ep.medical_record_id));
+    const rec = await this.repo.findRecord(Number(ep.medical_record_id), ep.record_source === 'clinical');
     if (!rec) throw notFound();
     this.assertOpenRecord(rec.status);
 
@@ -417,7 +423,7 @@ export class LegacyW8Service {
     const ep = await this.repo.findEpisode(Number(loc.episode_id));
     if (!ep) throw notFound();
     this.assertOwnerOrStaff(roleName, userId, Number(ep.patient_id));
-    const rec = await this.repo.findRecord(Number(ep.medical_record_id));
+    const rec = await this.repo.findRecord(Number(ep.medical_record_id), ep.record_source === 'clinical');
     if (rec) this.assertOpenRecord(rec.status);
 
     const nextAgo = changes.medication_taken_ago !== undefined ? changes.medication_taken_ago : loc.medication_taken_ago;
@@ -438,7 +444,7 @@ export class LegacyW8Service {
     const ep = await this.repo.findEpisode(Number(loc.episode_id));
     if (!ep) throw notFound();
     this.assertOwnerOrStaff(roleName, userId, Number(ep.patient_id));
-    const rec = await this.repo.findRecord(Number(ep.medical_record_id));
+    const rec = await this.repo.findRecord(Number(ep.medical_record_id), ep.record_source === 'clinical');
     if (rec) this.assertOpenRecord(rec.status);
     await this.repo.deleteLocation(locationId);
   }

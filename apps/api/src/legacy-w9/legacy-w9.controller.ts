@@ -151,8 +151,12 @@ export class LegacyW9Controller {
   // ---- UAS7 Scores ----
 
   @Get('uas7-scores/eligibility')
-  checkEligibility(@CurrentUser() user: VerifiedJwt, @Query('patient_id') patientId?: string) {
-    return this.w9.checkEligibility(Number(user.sub), Number(user.role_id), patientId);
+  checkEligibility(
+    @CurrentUser() user: VerifiedJwt,
+    @Query('patient_id') patientId?: string,
+    @Query('record_source') recordSource?: string,
+  ) {
+    return this.w9.checkEligibility(Number(user.sub), Number(user.role_id), patientId, recordSource === 'clinical');
   }
 
   @Post('uas7-scores')

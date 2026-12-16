@@ -8,6 +8,7 @@ import {
 } from '@drmayday/shared';
 import { Alert, Button, Form, Input, Select, Skeleton, Typography } from 'antd';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Page } from '../layout/Page';
 import { Panel } from '../layout/Panel';
 import { formatDateTime } from '../lib/format-date';
@@ -96,7 +97,10 @@ export function ProfilePage() {
   const { data, error, isPending } = useProfile();
 
   return (
-    <Page title="Hồ sơ cá nhân">
+    <Page
+      title="Hồ sơ cá nhân"
+      actions={data && isPatientProfile(data) ? <Link to="/media">Kho ảnh</Link> : undefined}
+    >
       <Panel style={{ maxWidth: 640 }}>
         {isPending && <Skeleton active />}
         {error && <Alert type="error" showIcon title={describeError(error)} />}

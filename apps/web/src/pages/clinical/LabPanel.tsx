@@ -6,11 +6,7 @@ import {
 } from '@drmayday/shared';
 import { Button, Form, Input, Modal, Space, Typography } from 'antd';
 import { useState } from 'react';
-import {
-  useCreateLabRequest,
-  useLabResults,
-  useSubmitLabResult,
-} from '../../clinical/labs-api';
+import { useCreateLabRequest, useLabResults, useSubmitLabResult } from '../../clinical/labs-api';
 import { buildLabRequest, type LabRequestFormValues } from '../../clinical/request-builders';
 import { canExamine } from '../../clinical/record-state';
 import { ItemList } from '../../components/ItemList';
@@ -79,7 +75,13 @@ function LabRequestItem({
 }
 
 /** Xét nghiệm của bệnh án: chỉ định (khi đang khám) và các phiếu cùng kết quả. */
-export function LabPanel({ record }: { record: MedicalRecordData }) {
+export function LabPanel({
+  record,
+  readOnly = false,
+}: {
+  record: MedicalRecordData;
+  readOnly?: boolean;
+}) {
   const recordId = record.medical_record_id;
   const [open, setOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<LabItem | null>(null);
@@ -88,7 +90,7 @@ export function LabPanel({ record }: { record: MedicalRecordData }) {
   const create = useCreateLabRequest();
   const submitResult = useSubmitLabResult();
   const run = useRunAction();
-  const editable = canExamine(record);
+  const editable = !readOnly && canExamine(record);
 
   async function handleSubmit(values: LabRequestFormValues) {
     const ok = await run(

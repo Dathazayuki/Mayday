@@ -43,7 +43,7 @@ describe('AppShell', () => {
     renderShell('/');
     const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
     expect(within(nav).getByRole('link', { name: /Tổng quan/ })).toHaveClass('active');
-    expect(within(nav).getByText('Khám và điều trị')).toBeInTheDocument();
+    expect(await within(nav).findByText('Khám và điều trị')).toBeInTheDocument();
     expect(within(nav).getByText('Nguyễn Văn An')).toBeInTheDocument();
     expect(within(nav).queryByText('Quản trị hệ thống')).not.toBeInTheDocument();
   });
@@ -53,7 +53,7 @@ describe('AppShell', () => {
     stubApi({ admin: false });
     renderShell('/medical-records/5');
     const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
-    expect(within(nav).getByRole('link', { name: /Bệnh án/ })).toHaveClass('active');
+    expect(await within(nav).findByRole('link', { name: /Bệnh án/ })).toHaveClass('active');
     expect(within(nav).getByRole('link', { name: /Tổng quan/ })).not.toHaveClass('active');
   });
 
@@ -62,7 +62,7 @@ describe('AppShell', () => {
     stubApi({ admin: false });
     renderShell('/patients/5');
     const nav = screen.getByRole('navigation', { name: 'Điều hướng chính' });
-    expect(within(nav).getByRole('link', { name: /Bệnh nhân/ })).toHaveClass('active');
+    expect(await within(nav).findByRole('link', { name: /Bệnh nhân/ })).toHaveClass('active');
     expect(within(nav).getByRole('link', { name: /Bệnh án/ })).not.toHaveClass('active');
   });
 
