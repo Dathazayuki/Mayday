@@ -13,10 +13,11 @@ const ADMIN_REQUIRED_CODE = '3102';
  * sau đó lỗi), chưa có dữ liệu mà lỗi (3102 hoặc lỗi khác) → false, đang tải → undefined.
  * Cache xoá khi đăng xuất (AuthProvider).
  */
-export function useIsAdmin(): boolean | undefined {
+export function useIsAdmin(enabled = true): boolean | undefined {
   const { data, isError } = useQuery({
     queryKey: IS_ADMIN_KEY,
     queryFn: fetchRoles,
+    enabled,
     retry: (failureCount, error) =>
       !(error instanceof ApiError && error.code === ADMIN_REQUIRED_CODE) && failureCount < 1,
     staleTime: Infinity,

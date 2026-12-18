@@ -1,6 +1,10 @@
 import {
   BankOutlined,
+  BellOutlined,
+  CameraOutlined,
   FileTextOutlined,
+  LineChartOutlined,
+  PictureOutlined,
   SafetyCertificateOutlined,
   TeamOutlined,
   UserOutlined,
@@ -11,6 +15,10 @@ import { RolesPage } from '../pages/admin/RolesPage';
 import { UsersPage } from '../pages/admin/UsersPage';
 import { MedicalRecordsPage } from '../pages/clinical/MedicalRecordsPage';
 import { PatientsPage } from '../pages/clinical/PatientsPage';
+import { PatientLesionsPage } from '../pages/patient/PatientLesionsPage';
+import { PatientMediaPage } from '../pages/patient/PatientMediaPage';
+import { PatientNotificationsPage } from '../pages/patient/PatientNotificationsPage';
+import { PatientUas7Page } from '../pages/patient/PatientUas7Page';
 
 export interface NavItem {
   key: string;
@@ -29,6 +37,14 @@ export interface NavGroup {
   /** Chỉ hiện với nhân viên: ẩn khi người đăng nhập là bệnh nhân (useIsPatient). */
   staffOnly?: boolean;
 }
+
+export const PATIENT_NAV: NavItem[] = [
+  { key: '/medical-records', label: 'Bệnh án', icon: FileTextOutlined },
+  { key: '/uas7', label: 'Chấm điểm UAS7', icon: LineChartOutlined, page: PatientUas7Page },
+  { key: '/lesions', label: 'Tổn thương da', icon: CameraOutlined, page: PatientLesionsPage },
+  { key: '/notifications', label: 'Thông báo', icon: BellOutlined, page: PatientNotificationsPage },
+  { key: '/media', label: 'Kho ảnh', icon: PictureOutlined, page: PatientMediaPage },
+];
 
 /**
  * Các phần nghiệp vụ theo SLIDE1: phân hệ Bác sĩ (khám và điều trị) và phân hệ Web Admin.

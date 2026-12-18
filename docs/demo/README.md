@@ -11,7 +11,7 @@ Bộ demo gồm bốn dịch vụ (`docker-compose.demo.yml`, tên dự án `drm
 | `api`      | API NestJS (`APP_ENV=production`, không bật Swagger, không ghi OTP ra log)                      | Không           |
 | `web`      | nginx phục vụ bản build của Web và chuyển `/api/` sang API                                      | Cổng `8080`     |
 
-Trình duyệt và điện thoại cùng gọi `http://<máy chủ>:8080/api/v1/...`; không có cổng nào khác được mở. Không có MinIO nên **ảnh/tệp đính kèm không dùng được** trong demo.
+Trình duyệt và điện thoại cùng gọi `http://<máy chủ>:8080/api/v1/...`. Demo lưu ảnh đính kèm trong PostgreSQL.
 
 ## 1. Chuẩn bị máy demo
 

@@ -6,7 +6,7 @@ import {
   type NotificationData,
 } from '@drmayday/shared';
 import { App, Badge, Button, Popconfirm, Popover, Space } from 'antd';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { ItemList } from '../components/ItemList';
 import { QueryErrorAlert } from '../components/crud/QueryErrorAlert';
@@ -19,14 +19,16 @@ import {
   useNotifications,
 } from '../notifications/notifications-api';
 
-function NotificationList({
+export function NotificationList({
   items,
   loading,
   onNavigate,
+  style,
 }: {
   items: NotificationData[];
   loading: boolean;
-  onNavigate: () => void;
+  onNavigate?: () => void;
+  style?: CSSProperties;
 }) {
   const navigate = useNavigate();
   const { message } = App.useApp();
@@ -42,14 +44,14 @@ function NotificationList({
     }
     const path = notificationPath(notification);
     if (path) {
-      onNavigate();
+      onNavigate?.();
       navigate(path);
     }
   }
 
   return (
     <ItemList
-      style={{ width: 360, maxHeight: 420, overflowY: 'auto' }}
+      style={style}
       loading={loading}
       items={items}
       rowKey={(notification) => notification.id}
@@ -110,7 +112,12 @@ export function NotificationBell() {
         <>
           <QueryErrorAlert error={error} />
           {!error && (
-            <NotificationList items={items} loading={isPending} onNavigate={() => setOpen(false)} />
+            <NotificationList
+              items={items}
+              loading={isPending}
+              onNavigate={() => setOpen(false)}
+              style={{ width: 'min(360px, calc(100vw - 56px))', maxHeight: 420, overflowY: 'auto' }}
+            />
           )}
         </>
       }

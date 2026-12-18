@@ -5,7 +5,7 @@ import { useIsAdmin } from '../admin/use-is-admin';
 import { useAuth } from '../auth/useAuth';
 import { useIsPatient } from '../profile/use-is-patient';
 import { initials } from './initials';
-import { NAV_GROUPS } from './menu';
+import { NAV_GROUPS, PATIENT_NAV } from './menu';
 
 function SidebarLink({
   to,
@@ -32,12 +32,15 @@ function SidebarLink({
 /** Sidebar kiểu Cendo. `onNavigate`: Drawer ở màn hẹp tự đóng sau khi chọn mục. */
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
-  const isAdmin = useIsAdmin();
   const isPatient = useIsPatient();
-  // Chỉ ẩn nhóm nhân viên khi chắc chắn là bệnh nhân; API vẫn kiểm tra quyền.
-  const groups = NAV_GROUPS.filter(
-    (group) => (!group.adminOnly || isAdmin === true) && (!group.staffOnly || isPatient !== true),
-  );
+  const isAdmin = useIsAdmin(isPatient === false);
+  const groups =
+    isPatient === true
+      ? [{ label: 'Theo dõi sức khỏe', items: PATIENT_NAV }]
+      : NAV_GROUPS.filter(
+          (group) =>
+            (!group.adminOnly || isAdmin === true) && (!group.staffOnly || isPatient === false),
+        );
 
   return (
     <nav className="dm-sidebar" aria-label="Điều hướng chính">
@@ -45,7 +48,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         Dr<span>MayDay</span>
       </div>
       <div className="dm-sidebar__sub">Khám &amp; điều trị mày đay</div>
-      <SidebarLink to="/" end label="Tổng quan" icon={HomeOutlined} onNavigate={onNavigate} />
+      <SidebarLink
+        to="/"
+        end
+        label={isPatient ? 'Trang chủ' : 'Tổng quan'}
+        icon={HomeOutlined}
+        onNavigate={onNavigate}
+      />
       {groups.map((group) => (
         <div key={group.label}>
           <div className="dm-sidebar__group">{group.label}</div>

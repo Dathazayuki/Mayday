@@ -1,3 +1,5 @@
+import type { MedicalRecordStatus } from './medical-records.js';
+
 const enc = (value: string | number) => encodeURIComponent(String(value));
 
 /** Mốc tiến triển — enum lesion_photos.milestone; giá trị khác → 7006. */
@@ -12,13 +14,14 @@ export const LESION_MILESTONE_LABELS: Readonly<Record<LesionMilestone, string>> 
 };
 
 /** Enum medication_unit (CSDL mục 18–19, gồm `year` của track change); thứ tự hiển thị từ nhỏ đến lớn. */
-export const MEDICATION_UNITS = ['minute', 'hour', 'day', 'month', 'year'] as const;
+export const MEDICATION_UNITS = ['minute', 'hour', 'day', 'week', 'month', 'year'] as const;
 export type MedicationUnit = (typeof MEDICATION_UNITS)[number];
 
 export const MEDICATION_UNIT_LABELS: Readonly<Record<MedicationUnit, string>> = {
   minute: 'Phút',
   hour: 'Giờ',
   day: 'Ngày',
+  week: 'Tuần',
   month: 'Tháng',
   year: 'Năm',
 };
@@ -90,6 +93,7 @@ export interface LesionContextData {
 /** POST /api/v1/lesion-episodes — chỉ bệnh nhân; patient_id lấy từ token. */
 export interface CreateLesionEpisodeRequest extends LesionContextInput {
   medical_record_id: string;
+  record_source?: 'clinical';
   name: string;
   description?: string;
 }
@@ -104,6 +108,8 @@ export interface UpdateLesionEpisodeRequest extends LesionContextPatch {
 export interface LesionEpisodeData extends LesionContextData {
   episode_id: string;
   medical_record_id: string;
+  record_source?: 'clinical';
+  record_status?: MedicalRecordStatus;
   patient_id: string;
   name: string;
   description: string | null;
@@ -190,11 +196,11 @@ export interface LesionPhotoData {
   attachment_id: string;
   taken_at: string | null;
   milestone: LesionMilestone;
-  itch_score: string | null;
-  pain_score: string | null;
-  burn_score: string | null;
-  hives_count: string | null;
-  local_auas: string | null;
+  itch_score: string | number | null;
+  pain_score: string | number | null;
+  burn_score: string | number | null;
+  hives_count: string | number | null;
+  local_auas: string | number | null;
   annotated_url: string | null;
   created_at: string;
   updated_at: string;
