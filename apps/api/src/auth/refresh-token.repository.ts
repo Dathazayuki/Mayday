@@ -299,15 +299,17 @@ export class RefreshTokenRepository {
     return false;
   }
 
-  /** Xóa liên kết FCM token của người dùng khi đăng xuất (SLIDE2 06/12/2026). */
+  /** Vô hiệu thiết bị nhận thông báo khi đăng xuất (bảng thietbinhanthongbao). */
   async deleteUserFcmTokens(userId: number): Promise<void> {
     if (!this.hasDb() || !this.prisma) return;
-    const rows = await this.prisma.db.$queryRaw<{ exists: boolean }[]>`
-      SELECT to_regclass('public.user_fcm_tokens') IS NOT NULL AS exists
-    `;
-    if (!rows[0]?.exists) return;
     await this.prisma.db.$executeRaw`
-      DELETE FROM public.user_fcm_tokens WHERE user_id = ${BigInt(userId)}
+      UPDATE thietbinhanthongbao
+      SET thoi_diem_vo_hieu = clock_timestamp(),
+          ly_do_vo_hieu = 'DANG_XUAT'
+      WHERE thoi_diem_vo_hieu IS NULL
+        AND ma_tai_khoan IN (
+          SELECT ma_tai_khoan FROM taikhoan WHERE ma_nguoi = ${BigInt(userId)}
+        )
     `;
   }
 

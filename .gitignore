@@ -36,3 +36,6 @@ apps/api/src/generated/
 
 # Mockup, ledger và báo cáo tạm của quy trình superpowers
 .superpowers/
+
+# Uploaded image attachments stored locally
+uploads/

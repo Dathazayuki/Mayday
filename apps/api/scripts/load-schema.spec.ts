@@ -49,7 +49,7 @@ describe('loadSchema', () => {
 
   it('SQL_PATH trỏ tới bản sao file SQL của nhóm DB', () => {
     expect(SQL_PATH.replace(/\\/g, '/')).toMatch(
-      /prisma\/vendor\/mayday-database\/final_restructured\.sql$/,
+      /prisma\/vendor\/mayday-database\/15_12\/New_restructured\.sql$/,
     );
     expect(existsSync(SQL_PATH)).toBe(true);
   });

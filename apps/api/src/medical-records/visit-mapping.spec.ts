@@ -103,6 +103,7 @@ const visitRow = (overrides: Partial<VisitRow> = {}): VisitRow => ({
   tom_tat_buoi_kham: 'Đỡ ngứa',
   huong_xu_tri_lan_sau: 'Giảm liều',
   dan_do: 'Uống thuốc đều',
+  ma_mau: null,
   nhanvien: { nguoi: { ho_ten: 'NGUYỄN VĂN AN' } },
   phongkham: { ten_phong_kham: 'Phòng 101' },
   phienkhamcap_phienkhamcap_ma_phien_kham_loai_benh_anTophienkham: null,

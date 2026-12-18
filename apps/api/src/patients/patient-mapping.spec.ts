@@ -32,6 +32,7 @@ function patientRow(): PatientRow {
       dia_chi_tinh_tp: 'Hà Nội',
       dia_chi_xa_phuong: 'Xã A',
       dia_chi_so_nha_thon_pho: 'Thôn 1',
+      duong_dan_anh_dai_dien: null,
       thoi_diem_tao: CREATED_AT,
       thoi_diem_cap_nhat: CREATED_AT,
       taikhoan: { ma_tai_khoan: 70n, ma_vai_tro: 4n },

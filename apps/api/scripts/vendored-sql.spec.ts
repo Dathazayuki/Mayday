@@ -20,10 +20,10 @@ describe('bản sao file SQL của nhóm DB', () => {
   it('source.json ghi đúng nguồn đã nhận', () => {
     expect(readSource()).toEqual({
       repo: 'https://github.com/ngminhan/mayday-database.git',
-      commit: 'ef2e54cbec99b226d9c88b77981008af3c84d950',
-      file: '30_11_ver2/New_restructured.sql',
-      sha256: 'c502eb5cdffb1d2dafa4ebfa1b9daee3dea69b4702e7f98b72fa4c9f51593335',
-      received: '2026-12-14',
+      commit: '74afa58eceec6b155217e13c37f0b51df9295476',
+      file: '15_12/New_restructured.sql',
+      sha256: 'eadc1f837b1fa56db9defc8344786b12d1bd1da0216acb48a27a0da25043a233',
+      received: '2026-12-19',
     });
   });
 

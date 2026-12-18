@@ -12,7 +12,6 @@ import { AppException, invalidReference, notFound } from '../common/app.exceptio
 import { testClock } from '../common/test-clock.js';
 import type { Env } from '../config/env.js';
 import { FacilitiesService } from '../facilities/facilities.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
 import { requirePatientRoleId } from '../roles/patient-role.js';
 import { ADMIN_ROLE_NAME, PATIENT_ROLE_NAME } from '../roles/role-names.js';
 import { RolesRepository } from '../roles/roles.repository.js';
@@ -62,7 +61,6 @@ export class AuthService {
     private readonly resetOtp: ResetOtp,
     private readonly jwt: JwtService,
     private readonly otpSender: OtpSender,
-    @Optional() private readonly prisma?: PrismaService,
     @Optional() private readonly refreshTokens?: RefreshTokenRepository,
     @Optional() private readonly config?: ConfigService<Env, true>,
   ) {}
@@ -116,16 +114,14 @@ export class AuthService {
       throw err;
     }
 
-    if (isLegacy && departmentId !== null && this.prisma) {
-      const depts = await this.prisma.db.$queryRaw<{ id: bigint; branch_id: bigint }[]>`
-        SELECT id, branch_id FROM w4_departments WHERE id = ${BigInt(departmentId)}`;
-      if (!depts[0]) throw notFound();
-      if (Number(depts[0].branch_id) !== dto.branch_id) throw invalidReference('department_id');
+    if (isLegacy && departmentId !== null) {
+      const deptBranchId = await this.facilities.findDepartmentBranch(departmentId);
+      if (deptBranchId === null) throw notFound();
+      if (deptBranchId !== dto.branch_id) throw invalidReference('department_id');
       if (roomId !== null) {
-        const rooms = await this.prisma.db.$queryRaw<{ id: bigint; department_id: bigint | null }[]>`
-          SELECT id, department_id FROM w4_rooms WHERE id = ${BigInt(roomId)}`;
-        if (!rooms[0]) throw notFound();
-        if (Number(rooms[0].department_id) !== departmentId) throw invalidReference('room_id');
+        const roomDeptId = await this.facilities.findRoomDepartment(roomId);
+        if (roomDeptId === null) throw notFound();
+        if (roomDeptId !== departmentId) throw invalidReference('room_id');
       }
     }
 
@@ -134,11 +130,8 @@ export class AuthService {
       kind: 'staff',
       branchId: dto.branch_id,
     });
-    if (isLegacy && departmentId !== null && this.prisma) {
-      await this.prisma.db.$executeRaw`
-        INSERT INTO w4_staff_assignments (user_id, department_id, room_id)
-        VALUES (${BigInt(user.userId)}, ${BigInt(departmentId)}, ${roomId === null ? null : BigInt(roomId)})
-        ON CONFLICT (user_id) DO UPDATE SET department_id = EXCLUDED.department_id, room_id = EXCLUDED.room_id`;
+    if (isLegacy && departmentId !== null) {
+      await this.users.assignStaffPlacement(user.userId, departmentId, roomId);
       return {
         ...toCreateStaffData(user, dto.branch_id),
         department_id: departmentId,

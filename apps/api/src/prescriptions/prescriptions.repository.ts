@@ -7,12 +7,13 @@ import type {
 import { AppException } from '../common/app.exception.js';
 import { findOrderRecord, type RecordAccessInfo } from '../common/clinical-order.repository.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { toDbId } from '../prisma/db-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 interface PrescriptionRow {
   prescription_id: bigint;
   medical_record_id: bigint;
-  created_by: bigint;
+  created_by: bigint | null;
   note: string | null;
   created_at: Date;
 }
@@ -21,20 +22,18 @@ interface PrescriptionItemRow {
   prescription_item_id: bigint;
   prescription_id: bigint;
   medicine_name: string;
-  dosage: string | null;
-  frequency: string | null;
-  duration: string | null;
-  instruction: string | null;
+  dosage: string;
+  duration: string;
 }
 
 function toItem(row: PrescriptionItemRow): PrescriptionItemData {
   return {
     prescription_item_id: String(row.prescription_item_id),
     medicine_name: row.medicine_name,
-    dosage: row.dosage,
-    frequency: row.frequency,
-    duration: row.duration,
-    instruction: row.instruction,
+    dosage: row.dosage === '-' ? null : row.dosage,
+    frequency: null,
+    duration: row.duration === '-' ? null : row.duration,
+    instruction: null,
   };
 }
 
@@ -42,74 +41,56 @@ function toPrescription(row: PrescriptionRow, items: PrescriptionItemRow[]): Pre
   return {
     prescription_id: String(row.prescription_id),
     medical_record_id: String(row.medical_record_id),
-    created_by: String(row.created_by),
+    created_by: String(row.created_by ?? 0),
     note: row.note,
     items: items.map(toItem),
     created_at: row.created_at.toISOString(),
   };
 }
 
+function normalizeText(value: string | null | undefined, max: number): string {
+  const trimmed = value?.trim() ?? '';
+  return (trimmed || '-').slice(0, max);
+}
+
 @Injectable()
 export class PrescriptionsRepository {
-  private ready?: Promise<void>;
-
   constructor(private readonly prisma: PrismaService) {}
-
-  async ensureTables(): Promise<void> {
-    if (!this.ready) {
-      this.ready = this.createTables().catch((err: unknown) => {
-        this.ready = undefined;
-        throw err;
-      });
-    }
-    await this.ready;
-  }
-
-  private async createTables(): Promise<void> {
-    const db = this.prisma.db;
-    await db.$executeRaw`
-      CREATE TABLE IF NOT EXISTS prescriptions (
-        prescription_id BIGSERIAL PRIMARY KEY,
-        medical_record_id BIGINT NOT NULL UNIQUE,
-        created_by BIGINT NOT NULL,
-        note TEXT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-    await db.$executeRaw`
-      CREATE TABLE IF NOT EXISTS prescription_items (
-        prescription_item_id BIGSERIAL PRIMARY KEY,
-        prescription_id BIGINT NOT NULL REFERENCES prescriptions(prescription_id) ON DELETE CASCADE,
-        medicine_name VARCHAR(255) NOT NULL,
-        dosage VARCHAR(255) NULL,
-        frequency VARCHAR(255) NULL,
-        duration VARCHAR(255) NULL,
-        instruction TEXT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-  }
 
   findMedicalRecord(recordId: number): Promise<RecordAccessInfo | null> {
     return findOrderRecord(this.prisma.db, recordId);
   }
 
   async findByRecordId(recordId: number): Promise<PrescriptionData | null> {
-    await this.ensureTables();
+    const id = toDbId(recordId);
     const headers = await this.prisma.db.$queryRaw<PrescriptionRow[]>`
-      SELECT prescription_id, medical_record_id, created_by, note, created_at
-      FROM prescriptions
-      WHERE medical_record_id = ${BigInt(recordId)}
+      SELECT
+        d.ma_don_thuoc AS prescription_id,
+        d.ma_ho_so AS medical_record_id,
+        pk.ma_bac_si AS created_by,
+        d.ghi_chu_dieu_tri AS note,
+        d.thoi_diem_tao AS created_at
+      FROM donthuoc d
+      JOIN phienkham pk ON pk.ma_phien_kham = d.ma_phien_kham AND pk.ma_ho_so = d.ma_ho_so
+      WHERE d.ma_ho_so = ${id}
+        AND coalesce(d.trang_thai_don, 'DANG_DIEU_TRI') <> 'HUY'
+      ORDER BY d.ma_don_thuoc DESC
       LIMIT 1
     `;
     const header = headers[0];
     if (!header) return null;
+
     const items = await this.prisma.db.$queryRaw<PrescriptionItemRow[]>`
-      SELECT prescription_item_id, prescription_id, medicine_name, dosage, frequency, duration, instruction
-      FROM prescription_items
-      WHERE prescription_id = ${header.prescription_id}
-      ORDER BY prescription_item_id ASC
+      SELECT
+        c.ma_chi_tiet_don_thuoc AS prescription_item_id,
+        c.ma_don_thuoc AS prescription_id,
+        coalesce(c.ten_thuoc_bo_sung, t.ten_thuoc, c.ma_thuoc, '') AS medicine_name,
+        c.lieu_dung AS dosage,
+        c.thoi_gian_dung AS duration
+      FROM chitietdonthuoc c
+      LEFT JOIN thuoc t ON t.ma_thuoc = c.ma_thuoc
+      WHERE c.ma_don_thuoc = ${header.prescription_id}
+      ORDER BY c.ma_chi_tiet_don_thuoc ASC
     `;
     return toPrescription(header, items);
   }
@@ -123,30 +104,79 @@ export class PrescriptionsRepository {
     },
     authorize: (record: RecordAccessInfo) => void,
   ): Promise<{ patientId: number; prescription: PrescriptionData } | null> {
-    await this.ensureTables();
     return this.prisma.db.$transaction(async (tx) => {
       const record = await findOrderRecord(tx, input.medicalRecordId, true);
       if (!record) throw new AppException('4001');
       authorize(record);
+
+      const recordId = toDbId(input.medicalRecordId);
+      const existing = await tx.$queryRaw<{ ma_don_thuoc: bigint }[]>`
+        SELECT ma_don_thuoc
+        FROM donthuoc
+        WHERE ma_ho_so = ${recordId}
+          AND coalesce(trang_thai_don, 'DANG_DIEU_TRI') <> 'HUY'
+        LIMIT 1
+      `;
+      if (existing.length > 0) return null;
+
+      const visits = await tx.$queryRaw<{ ma_phien_kham: bigint; ma_bac_si: bigint | null }[]>`
+        SELECT ma_phien_kham, ma_bac_si
+        FROM phienkham
+        WHERE ma_ho_so = ${recordId}
+        ORDER BY lan_kham_thu DESC, ma_phien_kham DESC
+        LIMIT 1
+      `;
+      const visit = visits[0];
+      if (!visit) throw new AppException('4001');
+
       const [header] = await tx.$queryRaw<PrescriptionRow[]>`
-        INSERT INTO prescriptions (medical_record_id, created_by, note)
-        VALUES (${BigInt(input.medicalRecordId)}, ${BigInt(input.createdBy)}, ${input.note})
-        ON CONFLICT (medical_record_id) DO NOTHING
-        RETURNING prescription_id, medical_record_id, created_by, note, created_at
+        INSERT INTO donthuoc (ma_ho_so, ma_phien_kham, trang_thai_don, ghi_chu_dieu_tri)
+        VALUES (${recordId}, ${visit.ma_phien_kham}, 'DANG_DIEU_TRI', ${input.note})
+        RETURNING
+          ma_don_thuoc AS prescription_id,
+          ma_ho_so AS medical_record_id,
+          ${toDbId(input.createdBy)}::bigint AS created_by,
+          ghi_chu_dieu_tri AS note,
+          thoi_diem_tao AS created_at
       `;
-      if (!header) return null;
-      const values = input.items.map(
-        (item) => Prisma.sql`(${header.prescription_id}, ${item.medicine_name},
-          ${item.dosage ?? null}, ${item.frequency ?? null}, ${item.duration ?? null},
-          ${item.instruction ?? null})`,
-      );
-      const savedItems = await tx.$queryRaw<PrescriptionItemRow[]>`
-        INSERT INTO prescription_items (
-          prescription_id, medicine_name, dosage, frequency, duration, instruction
+      const drugs = await tx.$queryRaw<{ ma_thuoc: string; ten_thuoc: string }[]>`
+        SELECT ma_thuoc, ten_thuoc FROM thuoc
+      `;
+      const drugByKey = new Map<string, string>();
+      for (const drug of drugs) {
+        drugByKey.set(drug.ma_thuoc.trim().toLowerCase(), drug.ma_thuoc);
+        drugByKey.set(drug.ten_thuoc.trim().toLowerCase(), drug.ma_thuoc);
+      }
+
+      const values = input.items.map((item) => {
+        const medName = item.medicine_name.trim();
+        const code = drugByKey.get(medName.toLowerCase()) ?? null;
+        const extraName = code ? null : medName.slice(0, 255);
+        const dosage = normalizeText(item.dosage ?? item.frequency, 100);
+        const duration = normalizeText(item.duration, 100);
+        return Prisma.sql`(${header!.prescription_id}, ${code}, ${extraName}, ${dosage}, ${duration})`;
+      });
+
+      const inserted = await tx.$queryRaw<{ id: bigint }[]>`
+        INSERT INTO chitietdonthuoc (
+          ma_don_thuoc, ma_thuoc, ten_thuoc_bo_sung, lieu_dung, thoi_gian_dung
         ) VALUES ${Prisma.join(values)}
-        RETURNING prescription_item_id, prescription_id, medicine_name, dosage, frequency, duration, instruction
+        RETURNING ma_chi_tiet_don_thuoc AS id
       `;
-      return { patientId: record.patientId, prescription: toPrescription(header, savedItems) };
+      const insertedIds = inserted.map((r) => r.id);
+      const savedItems = await tx.$queryRaw<PrescriptionItemRow[]>`
+        SELECT
+          c.ma_chi_tiet_don_thuoc AS prescription_item_id,
+          c.ma_don_thuoc AS prescription_id,
+          coalesce(c.ten_thuoc_bo_sung, t.ten_thuoc, c.ma_thuoc, '') AS medicine_name,
+          c.lieu_dung AS dosage,
+          c.thoi_gian_dung AS duration
+        FROM chitietdonthuoc c
+        LEFT JOIN thuoc t ON t.ma_thuoc = c.ma_thuoc
+        WHERE c.ma_chi_tiet_don_thuoc = ANY(${insertedIds}::bigint[])
+        ORDER BY c.ma_chi_tiet_don_thuoc ASC
+      `;
+      return { patientId: record.patientId, prescription: toPrescription(header!, savedItems) };
     });
   }
 }

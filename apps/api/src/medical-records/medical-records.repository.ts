@@ -91,14 +91,15 @@ async function readOverviews(
  * trách so với `dau` (phiên đầu, FIRST_VISIT_DOCTOR) nên câu dùng hàm này phải có join đó.
  */
 function filterWhere({ status, patientId, type, doctorId }: RecordFilter): Prisma.Sql {
-  const conditions: Prisma.Sql[] = [];
+  const conditions: Prisma.Sql[] = [
+    type === undefined
+      ? Prisma.sql`h.loai_benh_an IN ('CAP', 'MAN')`
+      : Prisma.sql`h.loai_benh_an = ${type}`,
+  ];
   if (status !== undefined) conditions.push(Prisma.sql`h.trang_thai = ${status}`);
   if (patientId !== undefined) conditions.push(Prisma.sql`h.ma_benh_nhan = ${toDbId(patientId)}`);
-  if (type !== undefined) conditions.push(Prisma.sql`h.loai_benh_an = ${type}`);
   if (doctorId !== undefined) conditions.push(Prisma.sql`dau.ma_bac_si = ${toDbId(doctorId)}`);
-  return conditions.length === 0
-    ? Prisma.empty
-    : Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`;
+  return Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`;
 }
 
 /** Ba cột INTERVAL theo giây, làm tròn xuống (spec B, mục 4.4; spike 3e: không cast thì lỗi P2010). */
@@ -115,7 +116,10 @@ async function readIntervals(db: Db, id: bigint): Promise<AcuteIntervalRow | nul
 /** Hồ sơ đầy đủ: tổng quan (SQL thô), hai subtype (Prisma), INTERVAL (SQL thô, chỉ CAP). */
 async function readRecord(db: Db, recordId: number): Promise<MedicalRecord | null> {
   const id = toDbId(recordId);
-  const [overview] = await readOverviews(db, Prisma.sql`WHERE h.ma_ho_so = ${id}`);
+  const [overview] = await readOverviews(
+    db,
+    Prisma.sql`WHERE h.ma_ho_so = ${id} AND h.loai_benh_an IN ('CAP', 'MAN')`,
+  );
   if (!overview) return null;
   const row = await db.hosobenhan.findUnique({
     where: { ma_ho_so: id },
@@ -163,7 +167,7 @@ export async function lockRecord(db: Db, recordId: number): Promise<RecordLock |
   const [row] = await db.$queryRaw<RecordLockRow[]>`
     SELECT ma_ho_so, ma_benh_nhan, loai_benh_an, trang_thai
     FROM hosobenhan
-    WHERE ma_ho_so = ${id}
+    WHERE ma_ho_so = ${id} AND loai_benh_an IN ('CAP', 'MAN')
     FOR UPDATE`;
   if (!row) return null;
   const [bounds = NO_VISITS] = await db.$queryRaw<VisitBoundsRow[]>`
@@ -249,7 +253,7 @@ export class MedicalRecordsRepository {
   async findOverview(recordId: number): Promise<RecordOverview | null> {
     const [overview] = await readOverviews(
       this.prisma.db,
-      Prisma.sql`WHERE h.ma_ho_so = ${toDbId(recordId)}`,
+      Prisma.sql`WHERE h.ma_ho_so = ${toDbId(recordId)} AND h.loai_benh_an IN ('CAP', 'MAN')`,
     );
     return overview ?? null;
   }

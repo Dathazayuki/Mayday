@@ -8,7 +8,7 @@ import { isEntryPoint } from './entry-point.mjs';
 export const SCHEMA_HEADER =
   '// Sinh bằng `pnpm --filter @drmayday/api db:pull` từ `prisma/vendor/mayday-database`. Không sửa tay.';
 
-/** 6 bảng subtype: khoá chính và cột `loai_*` generated mà FK ghép của bảng cha trỏ tới. */
+/** 6 bảng subtype gốc + bảng subtype mới ở 15_12 (nếu có). */
 const SUBTYPE_MODELS = {
   benhanmaydaycap: ['ma_ho_so', 'loai_benh_an'],
   benhanmaydayman: ['ma_ho_so', 'loai_benh_an'],
@@ -16,6 +16,10 @@ const SUBTYPE_MODELS = {
   phienkhamman: ['ma_phien_kham', 'loai_benh_an'],
   ketquacanlamsangcap: ['ma_ket_qua_can_lam_sang', 'loai_ket_qua_can_lam_sang'],
   ketquacanlamsangman: ['ma_ket_qua_can_lam_sang', 'loai_ket_qua_can_lam_sang'],
+};
+
+const OPTIONAL_SUBTYPE_MODELS = {
+  phieuphanloai: ['ma_phieu', 'loai_mau'],
 };
 
 function schemaChanged(what) {
@@ -38,7 +42,7 @@ function patchSubtype(body, model, [primaryKey, kindColumn]) {
   const match = field.exec(body);
   if (!match) throw schemaChanged(`không thấy trường ${model}.${kindColumn}`);
   // Bước 2: cột generated không nhận giá trị ghi tường minh (428C9, spike 2.2) → bỏ default literal.
-  const attributes = match[2].replace(/[ \t]*@default\("(?:CAP|MAN)"\)/, '').trimEnd();
+  const attributes = match[2].replace(/[ \t]*@default\("(?:CAP|MAN|PHAN_LOAI)"\)/, '').trimEnd();
   let patched = body.replace(field, `${match[1]}${attributes}`);
   // Bước 1: quan hệ 1-1 qua FK ghép cần unique ở phía định nghĩa (P1012, spike 2.1). Chỉ khai báo
   // cho Prisma, không đổi CSDL (khoá chính đã bảo đảm duy nhất).
@@ -51,6 +55,12 @@ export function patchSchema(input) {
   let text = input.replace(/\r\n/g, '\n');
   if (text.startsWith(`${SCHEMA_HEADER}\n`)) text = text.slice(SCHEMA_HEADER.length + 1);
   for (const [model, columns] of Object.entries(SUBTYPE_MODELS)) {
+    const [start, end] = modelRange(text, model);
+    text =
+      text.slice(0, start) + patchSubtype(text.slice(start, end), model, columns) + text.slice(end);
+  }
+  for (const [model, columns] of Object.entries(OPTIONAL_SUBTYPE_MODELS)) {
+    if (!new RegExp(`^model ${model} \\{$`, 'm').test(text)) continue;
     const [start, end] = modelRange(text, model);
     text =
       text.slice(0, start) + patchSubtype(text.slice(start, end), model, columns) + text.slice(end);

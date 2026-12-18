@@ -1,29 +1,66 @@
 import { Injectable } from '@nestjs/common';
 import type { DeviceType, FcmTokenData, NotificationData } from '@drmayday/shared';
+import { AppException } from '../common/app.exception.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { fromDbId, toDbId } from '../prisma/db-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const MAX_TOKENS_PER_USER = 10;
+const APP_CODE = 'DR_MAYDAY';
+
+const PLATFORM_TO_DB: Record<DeviceType, 'ANDROID' | 'IOS' | 'WEB'> = {
+  android: 'ANDROID',
+  ios: 'IOS',
+  web: 'WEB',
+};
+
+const DB_TO_PLATFORM: Record<string, DeviceType> = {
+  ANDROID: 'android',
+  IOS: 'ios',
+  WEB: 'web',
+};
+
+const TYPE_TO_CATEGORY: Record<string, string> = {
+  prescription: 'DON_THUOC',
+  DON_THUOC: 'DON_THUOC',
+  lab_request: 'KET_QUA_CAN_LAM_SANG',
+  lab_result: 'KET_QUA_CAN_LAM_SANG',
+  KET_QUA_CAN_LAM_SANG: 'KET_QUA_CAN_LAM_SANG',
+  follow_up: 'NHAC_TAI_KHAM',
+  NHAC_TAI_KHAM: 'NHAC_TAI_KHAM',
+  uas7: 'NHAC_NHAT_KY',
+  diary: 'NHAC_NHAT_KY',
+  NHAC_NHAT_KY: 'NHAC_NHAT_KY',
+  general: 'HE_THONG',
+  HE_THONG: 'HE_THONG',
+};
 
 interface FcmTokenRow {
   id: bigint;
   user_id: bigint;
   fcm_token: string;
-  device_type: string;
+  nen_tang: string | null;
   created_at: Date;
   updated_at: Date;
 }
 
 interface NotificationRow {
   id: bigint;
+  account_id: bigint;
   user_id: bigint;
   title: string;
-  body: string;
-  type: string;
-  avatar: string | null;
-  reference_id: string | null;
-  is_read: number;
+  body: string | null;
+  category: string;
+  du_lieu: Prisma.JsonValue | null;
+  read_at: Date | null;
   created_at: Date;
-  updated_at: Date;
+}
+
+function asMeta(val: Prisma.JsonValue | null): Record<string, unknown> {
+  if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
+    return val as Record<string, unknown>;
+  }
+  return {};
 }
 
 function toFcmToken(row: FcmTokenRow): FcmTokenData {
@@ -31,77 +68,52 @@ function toFcmToken(row: FcmTokenRow): FcmTokenData {
     id: String(row.id),
     user_id: String(row.user_id),
     fcm_token: row.fcm_token,
-    device_type: row.device_type as DeviceType,
+    device_type: (row.nen_tang ? DB_TO_PLATFORM[row.nen_tang] : undefined) ?? 'web',
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
 }
 
 function toNotification(row: NotificationRow): NotificationData {
+  const meta = asMeta(row.du_lieu);
+  const metaType = typeof meta.type === 'string' ? meta.type : row.category;
+  const avatar = typeof meta.avatar === 'string' ? meta.avatar : null;
+  const referenceId =
+    typeof meta.reference_id === 'string'
+      ? meta.reference_id
+      : typeof meta.reference_id === 'number'
+        ? String(meta.reference_id)
+        : null;
   return {
     id: String(row.id),
     user_id: String(row.user_id),
     title: row.title,
-    body: row.body,
-    type: row.type,
-    avatar: row.avatar,
-    reference_id: row.reference_id,
-    is_read: row.is_read === 1 ? '1' : '0',
+    body: row.body ?? '',
+    type: metaType,
+    avatar,
+    reference_id: referenceId,
+    is_read: row.read_at ? '1' : '0',
     created_at: row.created_at.toISOString(),
-    updated_at: row.updated_at.toISOString(),
+    updated_at: (row.read_at ?? row.created_at).toISOString(),
   };
 }
 
 @Injectable()
 export class NotificationsRepository {
-  private ready?: Promise<void>;
-
   constructor(private readonly prisma: PrismaService) {}
 
-  async ensureTables(): Promise<void> {
-    if (!this.ready) {
-      this.ready = this.createTables().catch((err: unknown) => {
-        this.ready = undefined;
-        throw err;
-      });
-    }
-    await this.ready;
-  }
-
-  private async createTables(): Promise<void> {
-    const db = this.prisma.db;
-    await db.$executeRaw`
-      CREATE TABLE IF NOT EXISTS user_fcm_tokens (
-        id BIGSERIAL PRIMARY KEY,
-        user_id BIGINT NOT NULL,
-        fcm_token TEXT NOT NULL,
-        device_type VARCHAR(20) NOT NULL DEFAULT 'web',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        UNIQUE (user_id, fcm_token)
-      )
+  private async resolveAccountId(
+    db: Prisma.TransactionClient,
+    userId: number,
+  ): Promise<bigint | null> {
+    const rows = await db.$queryRaw<{ ma_tai_khoan: bigint }[]>`
+      SELECT ma_tai_khoan
+      FROM taikhoan
+      WHERE ma_nguoi = ${toDbId(userId)}
+      ORDER BY trang_thai_hoat_dong DESC, ma_tai_khoan ASC
+      LIMIT 1
     `;
-    await db.$executeRaw`
-      CREATE INDEX IF NOT EXISTS idx_fcm_token ON user_fcm_tokens USING HASH (fcm_token)
-    `;
-    await db.$executeRaw`
-      CREATE TABLE IF NOT EXISTS notifications (
-        id BIGSERIAL PRIMARY KEY,
-        user_id BIGINT NOT NULL,
-        title VARCHAR(255) NOT NULL,
-        body TEXT NOT NULL,
-        type VARCHAR(50) NOT NULL DEFAULT 'general',
-        avatar TEXT NULL,
-        reference_id VARCHAR(64) NULL,
-        is_read SMALLINT NOT NULL DEFAULT 0,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-    await db.$executeRaw`
-      CREATE INDEX IF NOT EXISTS idx_notifications_user_created
-      ON notifications (user_id, created_at DESC, id DESC)
-    `;
+    return rows[0]?.ma_tai_khoan ?? null;
   }
 
   async upsertFcmToken(
@@ -109,36 +121,52 @@ export class NotificationsRepository {
     fcmToken: string,
     deviceType: DeviceType,
   ): Promise<FcmTokenData> {
-    await this.ensureTables();
-    const owner = BigInt(userId);
     return this.prisma.db.$transaction(async (tx) => {
-      // Khóa token trước khi tìm chủ cũ. Khóa các chủ theo thứ tự cố định để hai thiết bị
-      // chuyển tài khoản đồng thời không tranh chấp khi giới hạn số token của mỗi người.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1, hashtext(${fcmToken}))`;
-      await tx.$executeRaw`
-        SELECT pg_advisory_xact_lock(user_id) FROM (
-          SELECT user_id FROM user_fcm_tokens WHERE fcm_token = ${fcmToken}
-          UNION SELECT ${owner}::bigint
-        ) AS owners ORDER BY user_id
+      const accountId = await this.resolveAccountId(tx, userId);
+      if (!accountId) throw new AppException('9102');
+
+      const platform = PLATFORM_TO_DB[deviceType];
+      const [reg] = await tx.$queryRaw<{ id: bigint }[]>`
+        SELECT fn_dang_ky_thiet_bi(
+          ${accountId},
+          ${APP_CODE},
+          'FCM',
+          ${fcmToken},
+          ${platform},
+          NULL::bigint,
+          NULL::jsonb
+        ) AS id
       `;
-      // Bảng cũ chỉ có UNIQUE (user_id, fcm_token), có thể đã lưu token cho nhiều chủ.
+      const deviceId = reg?.id;
+      if (!deviceId) throw new AppException('9102');
+
       await tx.$executeRaw`
-        DELETE FROM user_fcm_tokens WHERE fcm_token = ${fcmToken} AND user_id <> ${owner}
-      `;
-      const rows = await tx.$queryRaw<FcmTokenRow[]>`
-        INSERT INTO user_fcm_tokens (user_id, fcm_token, device_type, updated_at)
-        VALUES (${owner}, ${fcmToken}, ${deviceType}, clock_timestamp())
-        ON CONFLICT (user_id, fcm_token) DO UPDATE
-          SET device_type = EXCLUDED.device_type, updated_at = EXCLUDED.updated_at
-        RETURNING id, user_id, fcm_token, device_type, created_at, updated_at
-      `;
-      await tx.$executeRaw`
-        DELETE FROM user_fcm_tokens WHERE id IN (
-          SELECT id FROM user_fcm_tokens WHERE user_id = ${owner}
-          ORDER BY updated_at DESC, id DESC OFFSET ${MAX_TOKENS_PER_USER}
+        UPDATE thietbinhanthongbao
+        SET thoi_diem_vo_hieu = clock_timestamp(),
+            ly_do_vo_hieu = 'TOKEN_HET_HIEU_LUC'
+        WHERE ma_thiet_bi IN (
+          SELECT ma_thiet_bi
+          FROM thietbinhanthongbao
+          WHERE ma_tai_khoan = ${accountId}
+            AND thoi_diem_vo_hieu IS NULL
+          ORDER BY thoi_diem_cap_nhat DESC, ma_thiet_bi DESC
+          OFFSET ${MAX_TOKENS_PER_USER}
         )
       `;
-      return toFcmToken(rows[0]!);
+
+      const [row] = await tx.$queryRaw<FcmTokenRow[]>`
+        SELECT
+          tb.ma_thiet_bi AS id,
+          t.ma_nguoi AS user_id,
+          tb.token AS fcm_token,
+          tb.nen_tang,
+          tb.thoi_diem_tao AS created_at,
+          tb.thoi_diem_cap_nhat AS updated_at
+        FROM thietbinhanthongbao tb
+        JOIN taikhoan t ON t.ma_tai_khoan = tb.ma_tai_khoan
+        WHERE tb.ma_thiet_bi = ${deviceId}
+      `;
+      return toFcmToken(row!);
     });
   }
 
@@ -147,20 +175,33 @@ export class NotificationsRepository {
     page: number,
     limit: number,
   ): Promise<{ items: NotificationData[]; total: number }> {
-    await this.ensureTables();
     const offset = (page - 1) * limit;
+    const personId = toDbId(userId);
     const [rows, countRows] = await Promise.all([
       this.prisma.db.$queryRaw<NotificationRow[]>`
-        SELECT id, user_id, title, body, type, avatar, reference_id, is_read, created_at, updated_at
-        FROM notifications
-        WHERE user_id = ${BigInt(userId)}
-        ORDER BY created_at DESC, id DESC
+        SELECT
+          tb.ma_thong_bao AS id,
+          tb.ma_tai_khoan AS account_id,
+          t.ma_nguoi AS user_id,
+          tb.tieu_de AS title,
+          tb.noi_dung AS body,
+          tb.ma_loai_thong_bao AS category,
+          tb.du_lieu,
+          tb.thoi_diem_doc AS read_at,
+          tb.thoi_diem_tao AS created_at
+        FROM thongbao tb
+        JOIN taikhoan t ON t.ma_tai_khoan = tb.ma_tai_khoan
+        WHERE t.ma_nguoi = ${personId}
+          AND tb.thoi_diem_xoa IS NULL
+        ORDER BY tb.thoi_diem_tao DESC, tb.ma_thong_bao DESC
         LIMIT ${limit} OFFSET ${offset}
       `,
       this.prisma.db.$queryRaw<{ count: bigint }[]>`
         SELECT COUNT(*)::bigint AS count
-        FROM notifications
-        WHERE user_id = ${BigInt(userId)}
+        FROM thongbao tb
+        JOIN taikhoan t ON t.ma_tai_khoan = tb.ma_tai_khoan
+        WHERE t.ma_nguoi = ${personId}
+          AND tb.thoi_diem_xoa IS NULL
       `,
     ]);
     return {
@@ -170,34 +211,74 @@ export class NotificationsRepository {
   }
 
   async findById(id: number): Promise<(NotificationData & { ownerId: number }) | null> {
-    await this.ensureTables();
     const rows = await this.prisma.db.$queryRaw<NotificationRow[]>`
-      SELECT id, user_id, title, body, type, avatar, reference_id, is_read, created_at, updated_at
-      FROM notifications
-      WHERE id = ${BigInt(id)}
+      SELECT
+        tb.ma_thong_bao AS id,
+        tb.ma_tai_khoan AS account_id,
+        t.ma_nguoi AS user_id,
+        tb.tieu_de AS title,
+        tb.noi_dung AS body,
+        tb.ma_loai_thong_bao AS category,
+        tb.du_lieu,
+        tb.thoi_diem_doc AS read_at,
+        tb.thoi_diem_tao AS created_at
+      FROM thongbao tb
+      JOIN taikhoan t ON t.ma_tai_khoan = tb.ma_tai_khoan
+      WHERE tb.ma_thong_bao = ${toDbId(id)}
+        AND tb.thoi_diem_xoa IS NULL
       LIMIT 1
     `;
     const row = rows[0];
     if (!row) return null;
-    return { ...toNotification(row), ownerId: Number(row.user_id) };
+    return { ...toNotification(row), ownerId: fromDbId(row.user_id) };
   }
 
   async markRead(id: number): Promise<NotificationData | null> {
-    await this.ensureTables();
-    const rows = await this.prisma.db.$queryRaw<NotificationRow[]>`
-      UPDATE notifications
-      SET is_read = 1, updated_at = NOW()
-      WHERE id = ${BigInt(id)}
-      RETURNING id, user_id, title, body, type, avatar, reference_id, is_read, created_at, updated_at
-    `;
-    return rows[0] ? toNotification(rows[0]) : null;
+    return this.prisma.db.$transaction(async (tx) => {
+      const targetId = toDbId(id);
+      const [found] = await tx.$queryRaw<{ ma_tai_khoan: bigint }[]>`
+        SELECT ma_tai_khoan
+        FROM thongbao
+        WHERE ma_thong_bao = ${targetId}
+          AND thoi_diem_xoa IS NULL
+        LIMIT 1
+      `;
+      if (!found) return null;
+      await tx.$executeRaw`SELECT fn_danh_dau_da_doc(${targetId}, ${found.ma_tai_khoan})`;
+      const [row] = await tx.$queryRaw<NotificationRow[]>`
+        SELECT
+          tb.ma_thong_bao AS id,
+          tb.ma_tai_khoan AS account_id,
+          t.ma_nguoi AS user_id,
+          tb.tieu_de AS title,
+          tb.noi_dung AS body,
+          tb.ma_loai_thong_bao AS category,
+          tb.du_lieu,
+          tb.thoi_diem_doc AS read_at,
+          tb.thoi_diem_tao AS created_at
+        FROM thongbao tb
+        JOIN taikhoan t ON t.ma_tai_khoan = tb.ma_tai_khoan
+        WHERE tb.ma_thong_bao = ${targetId}
+          AND tb.thoi_diem_xoa IS NULL
+        LIMIT 1
+      `;
+      return row ? toNotification(row) : null;
+    });
   }
 
   async deleteById(id: number): Promise<void> {
-    await this.ensureTables();
-    await this.prisma.db.$executeRaw`
-      DELETE FROM notifications WHERE id = ${BigInt(id)}
-    `;
+    await this.prisma.db.$transaction(async (tx) => {
+      const targetId = toDbId(id);
+      const [found] = await tx.$queryRaw<{ ma_tai_khoan: bigint }[]>`
+        SELECT ma_tai_khoan
+        FROM thongbao
+        WHERE ma_thong_bao = ${targetId}
+          AND thoi_diem_xoa IS NULL
+        LIMIT 1
+      `;
+      if (!found) return;
+      await tx.$executeRaw`SELECT fn_xoa_thong_bao(${targetId}, ${found.ma_tai_khoan})`;
+    });
   }
 
   async create(input: {
@@ -208,19 +289,44 @@ export class NotificationsRepository {
     avatar?: string | null;
     referenceId?: string | null;
   }): Promise<NotificationData> {
-    await this.ensureTables();
-    const rows = await this.prisma.db.$queryRaw<NotificationRow[]>`
-      INSERT INTO notifications (user_id, title, body, type, avatar, reference_id)
-      VALUES (
-        ${BigInt(input.userId)},
-        ${input.title},
-        ${input.body},
-        ${input.type},
-        ${input.avatar ?? null},
-        ${input.referenceId ?? null}
-      )
-      RETURNING id, user_id, title, body, type, avatar, reference_id, is_read, created_at, updated_at
-    `;
-    return toNotification(rows[0]!);
+    return this.prisma.db.$transaction(async (tx) => {
+      const accountId = await this.resolveAccountId(tx, input.userId);
+      if (!accountId) throw new AppException('9102');
+      const category = TYPE_TO_CATEGORY[input.type] ?? 'HE_THONG';
+      const meta = JSON.stringify({
+        type: input.type,
+        avatar: input.avatar ?? null,
+        reference_id: input.referenceId ?? null,
+      });
+      const rows = await tx.$queryRaw<NotificationRow[]>`
+        INSERT INTO thongbao (
+          ma_tai_khoan,
+          ma_loai_thong_bao,
+          ma_ung_dung,
+          tieu_de,
+          noi_dung,
+          du_lieu
+        )
+        VALUES (
+          ${accountId},
+          ${category},
+          ${APP_CODE},
+          ${input.title},
+          ${input.body},
+          ${meta}::jsonb
+        )
+        RETURNING
+          ma_thong_bao AS id,
+          ma_tai_khoan AS account_id,
+          ${toDbId(input.userId)}::bigint AS user_id,
+          tieu_de AS title,
+          noi_dung AS body,
+          ma_loai_thong_bao AS category,
+          du_lieu,
+          thoi_diem_doc AS read_at,
+          thoi_diem_tao AS created_at
+      `;
+      return toNotification(rows[0]!);
+    });
   }
 }

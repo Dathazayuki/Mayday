@@ -35,15 +35,8 @@ export async function findOrderRecord(
       SELECT ma_benh_nhan AS patient_id, trang_thai AS status,
         (SELECT ma_bac_si FROM phienkham WHERE ma_ho_so = ${id}
          ORDER BY lan_kham_thu ASC LIMIT 1) AS assigned_doctor_id
-      FROM hosobenhan WHERE ma_ho_so = ${id}`;
-  }
-  if (!row) {
-    const [legacy] = await db.$queryRaw<{ present: boolean }[]>`
-      SELECT to_regclass('public.w6_medical_records') IS NOT NULL AS present`;
-    if (!legacy?.present) return null;
-    [row] = await db.$queryRaw<AccessRow[]>`
-      SELECT patient_id, assigned_doctor_id, status FROM public.w6_medical_records
-      WHERE medical_record_id = ${id} ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
+      FROM hosobenhan
+      WHERE ma_ho_so = ${id} AND loai_benh_an IN ('CAP', 'MAN')`;
   }
   if (!row) return null;
   return {

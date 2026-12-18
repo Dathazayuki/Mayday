@@ -19,7 +19,12 @@ const BRANCH_ROW: chinhanh = {
   so_dien_thoai: '0912345678',
   trang_thai: true,
 };
-const ROOM_ROW: phongkham = { ma_phong_kham: 30n, ma_chi_nhanh: 10n, ten_phong_kham: 'Phòng 101' };
+const ROOM_ROW: phongkham = {
+  ma_phong_kham: 30n,
+  ma_chi_nhanh: 10n,
+  ma_khoa_phong: null,
+  ten_phong_kham: 'Phòng 101',
+};
 
 describe('facility-mapping (chinhanh, phongkham)', () => {
   it('chi nhánh: hàng → bản ghi miền → chi tiết (id int) và phần tử danh sách (id string), không có thời gian', () => {

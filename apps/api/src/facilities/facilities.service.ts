@@ -11,4 +11,12 @@ export class FacilitiesService {
   async assertBranchExists(branchId: number): Promise<void> {
     if (!(await this.facilities.getBranch(branchId))) throw invalidReference('branch_id');
   }
+
+  findDepartmentBranch(departmentId: number): Promise<number | null> {
+    return this.facilities.findDepartmentBranch(departmentId);
+  }
+
+  findRoomDepartment(roomId: number): Promise<number | null> {
+    return this.facilities.findRoomDepartment(roomId);
+  }
 }

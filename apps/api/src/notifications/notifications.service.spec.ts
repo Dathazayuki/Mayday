@@ -47,7 +47,7 @@ describe('NotificationsService', () => {
 
   it('markRead rejects missing notification with 9102 and foreign owner with 3106', async () => {
     vi.mocked(repo.findById).mockResolvedValueOnce(null);
-    await expect(service.markRead(1, '99')).rejects.toBeInstanceOf(AppException);
+    await expect(service.markRead(1, 99)).rejects.toBeInstanceOf(AppException);
 
     vi.mocked(repo.findById).mockResolvedValueOnce({
       id: '2',
@@ -62,7 +62,7 @@ describe('NotificationsService', () => {
       created_at: '2026-12-14T00:00:00.000Z',
       updated_at: '2026-12-14T00:00:00.000Z',
     });
-    await expect(service.markRead(1, '2')).rejects.toMatchObject({ code: '3106' });
+    await expect(service.markRead(1, 2)).rejects.toMatchObject({ code: '3106' });
   });
 
   it('remove deletes notification owned by user', async () => {
@@ -79,7 +79,7 @@ describe('NotificationsService', () => {
       created_at: '2026-12-14T00:00:00.000Z',
       updated_at: '2026-12-14T00:00:00.000Z',
     });
-    await service.remove(1, '3');
+    await service.remove(1, 3);
     expect(repo.deleteById).toHaveBeenCalledWith(3);
   });
 });

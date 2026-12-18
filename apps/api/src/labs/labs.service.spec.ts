@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { PermissionChecker } from '../permissions/permission-checker.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { RolesRepository } from '../roles/roles.repository.js';
 import type { LabsRepository } from './labs.repository.js';
@@ -20,10 +21,15 @@ describe('LabsService', () => {
     notify: vi.fn(),
   } as unknown as NotificationsService;
 
-  const service = new LabsService(repo, roles, notifications);
+  const permissions = {
+    roleHasAny: vi.fn().mockResolvedValue(true),
+  } as unknown as PermissionChecker;
+
+  const service = new LabsService(repo, roles, notifications, permissions);
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(permissions.roleHasAny).mockResolvedValue(true);
   });
 
   it('rejects empty items with 8101 and missing test_name with 8102', async () => {
@@ -40,6 +46,7 @@ describe('LabsService', () => {
       recordId: 10,
       patientId: 99,
       assignedDoctorId: 2,
+      status: 'in_progress',
     });
     vi.mocked(roles.findById).mockResolvedValue({
       id: 4,
@@ -58,11 +65,6 @@ describe('LabsService', () => {
       displayName: 'Bác sĩ',
       description: null,
     });
-    vi.mocked(repo.findMedicalRecord).mockResolvedValue({
-      recordId: 10,
-      patientId: 50,
-      assignedDoctorId: 2,
-    });
     const created = {
       id: '3',
       medical_record_id: '10',
@@ -72,7 +74,7 @@ describe('LabsService', () => {
       items: [{ id: '1', test_name: 'IgE toàn phần', description: null }],
       created_at: '2026-12-14T00:00:00.000Z',
     };
-    vi.mocked(repo.createRequest).mockResolvedValue(created);
+    vi.mocked(repo.createRequest).mockResolvedValue({ request: created, patientId: 50 });
 
     const res = await service.createRequest(2, 2, {
       medical_record_id: '10',
@@ -80,7 +82,7 @@ describe('LabsService', () => {
     });
     expect(res).toEqual(created);
     expect(notifications.notify).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 50, type: 'lab_request', referenceId: '10' }),
+      expect.objectContaining({ userId: 50, type: 'lab_request', referenceId: '3' }),
     );
   });
 });

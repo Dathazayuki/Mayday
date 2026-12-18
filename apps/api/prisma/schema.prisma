@@ -121,6 +121,7 @@ model benhnhan {
   hosobenhan               hosobenhan[]
   nhatkyaashangngay        nhatkyaashangngay[]
   nhatkyuashangngay        nhatkyuashangngay[]
+  phieutraloi              phieutraloi[]
   sanglocbaodongdo         sanglocbaodongdo[]
 }
 
@@ -164,6 +165,7 @@ model chinhanh {
   dia_chi       String
   so_dien_thoai String?     @db.VarChar(20)
   trang_thai    Boolean     @default(true)
+  khoaphong     khoaphong[]
   nhanvien      nhanvien[]
   phongkham     phongkham[]
 }
@@ -423,6 +425,10 @@ model hosobenhan {
   tien_su_gia_dinh                                                  String?
   tien_su_gia_dinh_ghi_ro                                           String?
   da_dieu_tri_truoc_kham                                            Boolean?
+  thoi_diem_huy                                                     DateTime?              @db.Timestamptz(6)
+  ma_nguoi_huy                                                      BigInt?
+  ly_do_huy                                                         String?
+  ma_mau_ban_dau                                                    BigInt?
   benhanmaydaycap_benhanmaydaycap_ma_ho_so_loai_benh_anTohosobenhan benhanmaydaycap?       @relation("benhanmaydaycap_ma_ho_so_loai_benh_anTohosobenhan")
   benhanmaydayman_benhanmaydayman_ma_ho_so_loai_benh_anTohosobenhan benhanmaydayman?       @relation("benhanmaydayman_ma_ho_so_loai_benh_anTohosobenhan")
   donthuoc                                                          donthuoc[]
@@ -431,9 +437,12 @@ model hosobenhan {
   benhanmaydaycap_hosobenhan_ma_subtype_capTobenhanmaydaycap        benhanmaydaycap?       @relation("hosobenhan_ma_subtype_capTobenhanmaydaycap", fields: [ma_subtype_cap], references: [ma_ho_so], onDelete: NoAction, onUpdate: NoAction, map: "fk_hoso_bat_buoc_cap")
   benhanmaydayman_hosobenhan_ma_subtype_manTobenhanmaydayman        benhanmaydayman?       @relation("hosobenhan_ma_subtype_manTobenhanmaydayman", fields: [ma_subtype_man], references: [ma_ho_so], onDelete: NoAction, onUpdate: NoAction, map: "fk_hoso_bat_buoc_man")
   benhnhan                                                          benhnhan               @relation(fields: [ma_benh_nhan], references: [ma_benh_nhan], onUpdate: NoAction, map: "fk_hosobenhan_benhnhan")
+  nguoi                                                             nguoi?                 @relation(fields: [ma_nguoi_huy], references: [ma_nguoi], onDelete: Restrict, onUpdate: NoAction, map: "fk_hosobenhan_nguoi_huy")
+  maubieu                                                           maubieu?               @relation(fields: [ma_mau_ban_dau], references: [ma_mau], onDelete: NoAction, onUpdate: NoAction)
   nhatkyaashangngay                                                 nhatkyaashangngay[]
   nhatkyuashangngay                                                 nhatkyuashangngay[]
   phienkham                                                         phienkham[]
+  phieutraloi                                                       phieutraloi[]
   tepdinhkem                                                        tepdinhkem[]
   tiensubanthan                                                     tiensubanthan?
 
@@ -442,29 +451,31 @@ model hosobenhan {
   @@index([ma_benh_nhan], map: "idx_hosobenhan_benhnhan")
   @@index([ma_subtype_cap], map: "idx_hosobenhan_subtype_cap", where: raw("(ma_subtype_cap IS NOT NULL)"))
   @@index([ma_subtype_man], map: "idx_hosobenhan_subtype_man", where: raw("(ma_subtype_man IS NOT NULL)"))
+  @@index([ma_nguoi_huy], map: "idx_hosobenhan_nguoi_huy")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
 model ketquacanlamsang {
-  ma_ket_qua_can_lam_sang                                                                                     BigInt               @id(map: "pk_kqcls") @default(autoincrement())
+  ma_ket_qua_can_lam_sang                                                                                     BigInt                     @id(map: "pk_kqcls") @default(autoincrement())
   ma_phien_kham                                                                                               BigInt
-  loai_ket_qua_can_lam_sang                                                                                   String               @db.VarChar(3)
-  wbc                                                                                                         Decimal?             @db.Decimal(12, 4)
-  crp                                                                                                         Decimal?             @db.Decimal(12, 4)
-  ige_toan_phan                                                                                               Decimal?             @db.Decimal(12, 4)
+  loai_ket_qua_can_lam_sang                                                                                   String                     @db.VarChar(3)
+  wbc                                                                                                         Decimal?                   @db.Decimal(12, 4)
+  crp                                                                                                         Decimal?                   @db.Decimal(12, 4)
+  ige_toan_phan                                                                                               Decimal?                   @db.Decimal(12, 4)
   can_lam_sang_khac_ghi_chu                                                                                   String?
   xet_nghiem_khac                                                                                             String?
-  thoi_diem_thuc_hien                                                                                         DateTime?            @db.Timestamptz(6)
-  thoi_diem_cap_nhat                                                                                          DateTime             @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
-  ma_subtype_cap                                                                                              BigInt?              @default(dbgenerated("\nCASE\n    WHEN ((loai_ket_qua_can_lam_sang)::text = 'CAP'::text) THEN ma_ket_qua_can_lam_sang\n    ELSE NULL::bigint\nEND"))
-  ma_subtype_man                                                                                              BigInt?              @default(dbgenerated("\nCASE\n    WHEN ((loai_ket_qua_can_lam_sang)::text = 'MAN'::text) THEN ma_ket_qua_can_lam_sang\n    ELSE NULL::bigint\nEND"))
-  ketquacanlamsangcap_ketquacanlamsang_ma_subtype_capToketquacanlamsangcap                                    ketquacanlamsangcap? @relation("ketquacanlamsang_ma_subtype_capToketquacanlamsangcap", fields: [ma_subtype_cap], references: [ma_ket_qua_can_lam_sang], onDelete: NoAction, onUpdate: NoAction, map: "fk_kqcls_bat_buoc_cap")
-  ketquacanlamsangman_ketquacanlamsang_ma_subtype_manToketquacanlamsangman                                    ketquacanlamsangman? @relation("ketquacanlamsang_ma_subtype_manToketquacanlamsangman", fields: [ma_subtype_man], references: [ma_ket_qua_can_lam_sang], onDelete: NoAction, onUpdate: NoAction, map: "fk_kqcls_bat_buoc_man")
-  phienkham                                                                                                   phienkham            @relation(fields: [ma_phien_kham, loai_ket_qua_can_lam_sang], references: [ma_phien_kham, loai_benh_an], onUpdate: NoAction, map: "fk_kqcls_phien_kham")
-  ketquacanlamsangcap_ketquacanlamsangcap_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang ketquacanlamsangcap? @relation("ketquacanlamsangcap_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang")
-  ketquacanlamsangman_ketquacanlamsangman_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang ketquacanlamsangman? @relation("ketquacanlamsangman_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang")
+  thoi_diem_thuc_hien                                                                                         DateTime?                  @db.Timestamptz(6)
+  thoi_diem_cap_nhat                                                                                          DateTime                   @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  ma_subtype_cap                                                                                              BigInt?                    @default(dbgenerated("\nCASE\n    WHEN ((loai_ket_qua_can_lam_sang)::text = 'CAP'::text) THEN ma_ket_qua_can_lam_sang\n    ELSE NULL::bigint\nEND"))
+  ma_subtype_man                                                                                              BigInt?                    @default(dbgenerated("\nCASE\n    WHEN ((loai_ket_qua_can_lam_sang)::text = 'MAN'::text) THEN ma_ket_qua_can_lam_sang\n    ELSE NULL::bigint\nEND"))
+  chitietchidinhcanlamsang                                                                                    chitietchidinhcanlamsang[]
+  ketquacanlamsangcap_ketquacanlamsang_ma_subtype_capToketquacanlamsangcap                                    ketquacanlamsangcap?       @relation("ketquacanlamsang_ma_subtype_capToketquacanlamsangcap", fields: [ma_subtype_cap], references: [ma_ket_qua_can_lam_sang], onDelete: NoAction, onUpdate: NoAction, map: "fk_kqcls_bat_buoc_cap")
+  ketquacanlamsangman_ketquacanlamsang_ma_subtype_manToketquacanlamsangman                                    ketquacanlamsangman?       @relation("ketquacanlamsang_ma_subtype_manToketquacanlamsangman", fields: [ma_subtype_man], references: [ma_ket_qua_can_lam_sang], onDelete: NoAction, onUpdate: NoAction, map: "fk_kqcls_bat_buoc_man")
+  phienkham                                                                                                   phienkham                  @relation(fields: [ma_phien_kham, loai_ket_qua_can_lam_sang], references: [ma_phien_kham, loai_benh_an], onUpdate: NoAction, map: "fk_kqcls_phien_kham")
+  ketquacanlamsangcap_ketquacanlamsangcap_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang ketquacanlamsangcap?       @relation("ketquacanlamsangcap_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang")
+  ketquacanlamsangman_ketquacanlamsangman_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang ketquacanlamsangman?       @relation("ketquacanlamsangman_ma_ket_qua_can_lam_sang_loai_ket_qua_can_lam_sangToketquacanlamsang")
 
   @@unique([ma_ket_qua_can_lam_sang, loai_ket_qua_can_lam_sang], map: "uq_kqcls_ma_loai")
   @@index([ma_subtype_cap], map: "idx_ketquacanlamsang_subtype_cap", where: raw("(ma_subtype_cap IS NOT NULL)"))
@@ -561,23 +572,36 @@ model nguoi {
   dia_chi_so_nha_thon_pho  String?                    @db.VarChar(255)
   thoi_diem_tao            DateTime                   @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
   thoi_diem_cap_nhat       DateTime                   @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  duong_dan_anh_dai_dien   String?                    @db.VarChar(500)
   benhnhan                 benhnhan?
+  chidinhcanlamsang        chidinhcanlamsang[]
   danhgiamucdohoatdongbenh danhgiamucdohoatdongbenh[]
+  hosobenhan               hosobenhan[]
+  maubieu                  maubieu[]
   nhanvien                 nhanvien?
+  phiendangnhap            phiendangnhap[]
+  phieutraloi              phieutraloi[]
   taikhoan                 taikhoan?
   vaitroquyenhan           vaitroquyenhan[]
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model nhanvien {
-  ma_nhan_vien   BigInt           @id(map: "pk_nhan_vien")
-  ma_chi_nhanh   BigInt
-  dauhieusinhton dauhieusinhton[]
-  chinhanh       chinhanh         @relation(fields: [ma_chi_nhanh], references: [ma_chi_nhanh], onUpdate: NoAction, map: "fk_nhan_vien_chi_nhanh")
-  nguoi          nguoi            @relation(fields: [ma_nhan_vien], references: [ma_nguoi], onUpdate: NoAction, map: "fk_nhan_vien_nguoi")
-  phienkham      phienkham[]
+  ma_nhan_vien      BigInt              @id(map: "pk_nhan_vien")
+  ma_chi_nhanh      BigInt
+  ma_khoa_phong     BigInt?
+  ma_phong_kham     BigInt?
+  chidinhcanlamsang chidinhcanlamsang[]
+  dauhieusinhton    dauhieusinhton[]
+  chinhanh          chinhanh            @relation(fields: [ma_chi_nhanh], references: [ma_chi_nhanh], onUpdate: NoAction, map: "fk_nhan_vien_chi_nhanh")
+  nguoi             nguoi               @relation(fields: [ma_nhan_vien], references: [ma_nguoi], onUpdate: NoAction, map: "fk_nhan_vien_nguoi")
+  khoaphong         khoaphong?          @relation(fields: [ma_khoa_phong, ma_chi_nhanh], references: [ma_khoa_phong, ma_chi_nhanh], onDelete: NoAction, onUpdate: NoAction, map: "fk_nv_khoa_cn")
+  phongkham         phongkham?          @relation(fields: [ma_phong_kham, ma_khoa_phong], references: [ma_phong_kham, ma_khoa_phong], onDelete: NoAction, onUpdate: NoAction, map: "fk_nv_phong_khoa")
+  phienkham         phienkham[]
+  phieuphanloai     phieuphanloai[]
 
   @@index([ma_chi_nhanh], map: "idx_nhan_vien_chi_nhanh")
+  @@index([ma_khoa_phong, ma_phong_kham], map: "idx_nv_khoa_phong")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -634,37 +658,43 @@ model nhatkyuashangngay {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
 model phienkham {
-  ma_phien_kham                                                   BigInt             @id(map: "pk_phienkham") @default(autoincrement())
+  ma_phien_kham                                                   BigInt              @id(map: "pk_phienkham") @default(autoincrement())
   ma_ho_so                                                        BigInt
   ma_bac_si                                                       BigInt
   ma_phong_kham                                                   BigInt?
   loai_benh_an                                                    String
-  ma_subtype_cap                                                  BigInt?            @default(dbgenerated("\nCASE\n    WHEN (loai_benh_an = 'CAP'::text) THEN ma_phien_kham\n    ELSE NULL::bigint\nEND"))
-  ma_subtype_man                                                  BigInt?            @default(dbgenerated("\nCASE\n    WHEN (loai_benh_an = 'MAN'::text) THEN ma_phien_kham\n    ELSE NULL::bigint\nEND"))
-  ngay_kham                                                       DateTime           @db.Date
+  ma_subtype_cap                                                  BigInt?             @default(dbgenerated("\nCASE\n    WHEN (loai_benh_an = 'CAP'::text) THEN ma_phien_kham\n    ELSE NULL::bigint\nEND"))
+  ma_subtype_man                                                  BigInt?             @default(dbgenerated("\nCASE\n    WHEN (loai_benh_an = 'MAN'::text) THEN ma_phien_kham\n    ELSE NULL::bigint\nEND"))
+  ngay_kham                                                       DateTime            @db.Date
   lan_kham_thu                                                    Int
   loai_phien_kham                                                 String?
   luu_huyet_thanh                                                 Boolean?
   sot                                                             Boolean?
-  sot_nhiet_do_c                                                  Decimal?           @db.Decimal(4, 1)
-  ngay_hen_tai_kham                                               DateTime?          @db.Date
+  sot_nhiet_do_c                                                  Decimal?            @db.Decimal(4, 1)
+  ngay_hen_tai_kham                                               DateTime?           @db.Date
   tom_tat_buoi_kham                                               String?
   huong_xu_tri_lan_sau                                            String?
   dan_do                                                          String?
+  ma_mau                                                          BigInt?
+  chidinhcanlamsang                                               chidinhcanlamsang[]
   dauhieusinhton                                                  dauhieusinhton[]
   donthuoc                                                        donthuoc[]
   ketquacanlamsang                                                ketquacanlamsang[]
-  phienkhamcap_phienkham_ma_subtype_capTophienkhamcap             phienkhamcap?      @relation("phienkham_ma_subtype_capTophienkhamcap", fields: [ma_subtype_cap], references: [ma_phien_kham], onDelete: NoAction, onUpdate: NoAction, map: "fk_phien_bat_buoc_cap")
-  phienkhamman_phienkham_ma_subtype_manTophienkhamman             phienkhamman?      @relation("phienkham_ma_subtype_manTophienkhamman", fields: [ma_subtype_man], references: [ma_phien_kham], onDelete: NoAction, onUpdate: NoAction, map: "fk_phien_bat_buoc_man")
-  nhanvien                                                        nhanvien           @relation(fields: [ma_bac_si], references: [ma_nhan_vien], onUpdate: NoAction, map: "fk_phienkham_bacsi")
-  hosobenhan                                                      hosobenhan         @relation(fields: [ma_ho_so, loai_benh_an], references: [ma_ho_so, loai_benh_an], onDelete: NoAction, onUpdate: NoAction, map: "fk_phienkham_hoso")
-  phongkham                                                       phongkham?         @relation(fields: [ma_phong_kham], references: [ma_phong_kham], onDelete: Restrict, onUpdate: NoAction, map: "fk_phienkham_phong")
-  phienkhamcap_phienkhamcap_ma_phien_kham_loai_benh_anTophienkham phienkhamcap?      @relation("phienkhamcap_ma_phien_kham_loai_benh_anTophienkham")
-  phienkhamman_phienkhamman_ma_phien_kham_loai_benh_anTophienkham phienkhamman?      @relation("phienkhamman_ma_phien_kham_loai_benh_anTophienkham")
+  phienkhamcap_phienkham_ma_subtype_capTophienkhamcap             phienkhamcap?       @relation("phienkham_ma_subtype_capTophienkhamcap", fields: [ma_subtype_cap], references: [ma_phien_kham], onDelete: NoAction, onUpdate: NoAction, map: "fk_phien_bat_buoc_cap")
+  phienkhamman_phienkham_ma_subtype_manTophienkhamman             phienkhamman?       @relation("phienkham_ma_subtype_manTophienkhamman", fields: [ma_subtype_man], references: [ma_phien_kham], onDelete: NoAction, onUpdate: NoAction, map: "fk_phien_bat_buoc_man")
+  nhanvien                                                        nhanvien            @relation(fields: [ma_bac_si], references: [ma_nhan_vien], onUpdate: NoAction, map: "fk_phienkham_bacsi")
+  hosobenhan                                                      hosobenhan          @relation(fields: [ma_ho_so, loai_benh_an], references: [ma_ho_so, loai_benh_an], onDelete: NoAction, onUpdate: NoAction, map: "fk_phienkham_hoso")
+  phongkham                                                       phongkham?          @relation(fields: [ma_phong_kham], references: [ma_phong_kham], onDelete: Restrict, onUpdate: NoAction, map: "fk_phienkham_phong")
+  maubieu                                                         maubieu?            @relation(fields: [ma_mau], references: [ma_mau], onDelete: NoAction, onUpdate: NoAction)
+  phienkhamcap_phienkhamcap_ma_phien_kham_loai_benh_anTophienkham phienkhamcap?       @relation("phienkhamcap_ma_phien_kham_loai_benh_anTophienkham")
+  phienkhamman_phienkhamman_ma_phien_kham_loai_benh_anTophienkham phienkhamman?       @relation("phienkhamman_ma_phien_kham_loai_benh_anTophienkham")
+  phieutraloi_phieutraloi_ma_phien_kham_ma_ho_soTophienkham       phieutraloi[]       @relation("phieutraloi_ma_phien_kham_ma_ho_soTophienkham")
+  phieutraloi_phieutraloi_ma_phien_kham_ma_mauTophienkham         phieutraloi[]       @relation("phieutraloi_ma_phien_kham_ma_mauTophienkham")
 
   @@unique([ma_phien_kham, ma_ho_so], map: "uq_phien_hoso")
   @@unique([ma_ho_so, lan_kham_thu], map: "uq_phienkham_lan_kham")
   @@unique([ma_phien_kham, loai_benh_an], map: "uq_phienkham_ma_loai")
+  @@unique([ma_phien_kham, ma_mau], map: "uq_phien_mau")
   @@index([ma_bac_si], map: "idx_phienkham_bacsi")
   @@index([ma_ho_so, ngay_kham], map: "idx_phienkham_hoso_ngay")
   @@index([ma_phong_kham], map: "idx_phienkham_phong")
@@ -761,12 +791,17 @@ model phiennghiemphapkichthich {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model phongkham {
   ma_phong_kham  BigInt      @id @default(autoincrement())
-  ma_chi_nhanh   BigInt
   ten_phong_kham String      @db.VarChar(150)
+  ma_chi_nhanh   BigInt
+  ma_khoa_phong  BigInt?
+  nhanvien       nhanvien[]
   phienkham      phienkham[]
-  chinhanh       chinhanh    @relation(fields: [ma_chi_nhanh], references: [ma_chi_nhanh], onUpdate: NoAction)
+  khoaphong      khoaphong?  @relation(fields: [ma_khoa_phong, ma_chi_nhanh], references: [ma_khoa_phong, ma_chi_nhanh], onDelete: NoAction, onUpdate: NoAction, map: "fk_phong_khoa_cn")
+  chinhanh       chinhanh    @relation(fields: [ma_chi_nhanh], references: [ma_chi_nhanh], onUpdate: NoAction, map: "fk_phongkham_chi_nhanh")
 
-  @@unique([ma_chi_nhanh, ten_phong_kham])
+  @@unique([ma_phong_kham, ma_khoa_phong], map: "uq_phong_khoa")
+  @@unique([ma_chi_nhanh, ten_phong_kham], map: "uq_phongkham_chi_nhanh_ten")
+  @@index([ma_khoa_phong], map: "idx_phong_khoa")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -811,17 +846,21 @@ model sanglocbaodongdo {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model taikhoan {
-  ma_tai_khoan         BigInt       @id(map: "pk_tai_khoan") @default(autoincrement())
-  ma_nguoi             BigInt       @unique(map: "uq_tai_khoan_nguoi")
+  ma_tai_khoan         BigInt                @id(map: "pk_tai_khoan") @default(autoincrement())
+  ma_nguoi             BigInt                @unique(map: "uq_tai_khoan_nguoi")
   ma_vai_tro           BigInt
-  ten_dang_nhap        String       @db.VarChar(100)
+  ten_dang_nhap        String                @db.VarChar(100)
   mat_khau_ma_hoa      String
-  trang_thai_hoat_dong Boolean      @default(true)
-  thoi_diem_tao        DateTime     @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
-  thoi_diem_cap_nhat   DateTime     @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
-  nguoi                nguoi        @relation(fields: [ma_nguoi], references: [ma_nguoi], onUpdate: NoAction, map: "fk_tai_khoan_nguoi")
-  vaitro               vaitro       @relation(fields: [ma_vai_tro], references: [ma_vai_tro], onUpdate: NoAction, map: "fk_tai_khoan_vai_tro")
+  trang_thai_hoat_dong Boolean               @default(true)
+  thoi_diem_tao        DateTime              @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_cap_nhat   DateTime              @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  makhoiphuc           makhoiphuc?
+  phiendangnhap        phiendangnhap[]
+  nguoi                nguoi                 @relation(fields: [ma_nguoi], references: [ma_nguoi], onUpdate: NoAction, map: "fk_tai_khoan_nguoi")
+  vaitro               vaitro                @relation(fields: [ma_vai_tro], references: [ma_vai_tro], onUpdate: NoAction, map: "fk_tai_khoan_vai_tro")
   tepdinhkem           tepdinhkem[]
+  thietbinhanthongbao  thietbinhanthongbao[]
+  thongbao             thongbao[]
 
   @@index([ma_vai_tro], map: "idx_tai_khoan_vai_tro")
 }
@@ -913,14 +952,16 @@ model tinhtrangnhiemtrung {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model vaitro {
-  ma_vai_tro         BigInt           @id(map: "pk_vai_tro") @default(autoincrement())
-  ten_vai_tro        String           @unique(map: "uq_vai_tro_ten") @db.VarChar(50)
-  ten_hien_thi       String           @db.VarChar(100)
-  mo_ta_vai_tro      String?
-  thoi_diem_tao      DateTime         @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
-  thoi_diem_cap_nhat DateTime         @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
-  taikhoan           taikhoan[]
-  vaitroquyenhan     vaitroquyenhan[]
+  ma_vai_tro             BigInt                  @id(map: "pk_vai_tro") @default(autoincrement())
+  ten_vai_tro            String                  @unique(map: "uq_vai_tro_ten") @db.VarChar(50)
+  ten_hien_thi           String                  @db.VarChar(100)
+  mo_ta_vai_tro          String?
+  thoi_diem_tao          DateTime                @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_cap_nhat     DateTime                @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_han_refresh_token Unsupported("interval") @default(dbgenerated("'30 days'::interval"))
+  han_tuyet_doi_phien    Unsupported("interval") @default(dbgenerated("'90 days'::interval"))
+  taikhoan               taikhoan[]
+  vaitroquyenhan         vaitroquyenhan[]
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -958,4 +999,407 @@ model vitritonthuong {
 
   @@unique([ma_vi_tri_ton_thuong, ma_dot_ton_thuong_da], map: "uq_vitri_dot")
   @@index([ma_dot_ton_thuong_da], map: "idx_vitritonthuong_dot")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model cauhoi {
+  ma_cau_hoi         BigInt      @id(map: "pk_cau_hoi") @default(autoincrement())
+  ma_mau             BigInt
+  ma_phan            BigInt
+  ma_code            String      @db.VarChar(50)
+  noi_dung           String
+  loai_cau_hoi       String      @db.VarChar(20)
+  bat_buoc           Boolean     @default(true)
+  thu_tu             Int
+  don_vi             String?     @db.VarChar(30)
+  gia_tri_nho_nhat   Decimal?    @db.Decimal
+  gia_tri_lon_nhat   Decimal?    @db.Decimal
+  ma_cau_hoi_cha     BigInt?
+  dieu_kien_hien_thi Json?
+  cauhoi             cauhoi?     @relation("cauhoiTocauhoi", fields: [ma_cau_hoi_cha, ma_mau], references: [ma_cau_hoi, ma_mau], onDelete: Cascade, onUpdate: NoAction, map: "fk_cau_hoi_cha")
+  other_cauhoi       cauhoi[]    @relation("cauhoiTocauhoi")
+  phanmau            phanmau     @relation(fields: [ma_phan, ma_mau], references: [ma_phan, ma_mau], onDelete: Cascade, onUpdate: NoAction, map: "fk_cau_hoi_phan")
+  cautraloi          cautraloi[]
+  luachon            luachon[]
+
+  @@unique([ma_mau, ma_code], map: "uq_cau_hoi_code")
+  @@unique([ma_cau_hoi, loai_cau_hoi], map: "uq_cau_hoi_loai")
+  @@unique([ma_cau_hoi, ma_mau], map: "uq_cau_hoi_mau")
+  @@unique([ma_cau_hoi, ma_mau, loai_cau_hoi], map: "uq_cau_hoi_mau_loai")
+  @@unique([ma_phan, thu_tu], map: "uq_cau_hoi_thu_tu")
+  @@index([ma_cau_hoi_cha], map: "idx_cau_hoi_cha")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model cautraloi {
+  ma_cau_tra_loi     BigInt             @id(map: "pk_cau_tra_loi") @default(autoincrement())
+  ma_phieu           BigInt
+  ma_mau             BigInt
+  ma_cau_hoi         BigInt
+  loai_cau_hoi       String             @db.VarChar(20)
+  gia_tri_chu        String?
+  gia_tri_so         Decimal?           @db.Decimal
+  gia_tri_ngay       DateTime?          @db.Date
+  gia_tri_co_khong   Boolean?
+  ma_lua_chon        BigInt?
+  thoi_diem_cap_nhat DateTime           @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  cauhoi             cauhoi             @relation(fields: [ma_cau_hoi, ma_mau, loai_cau_hoi], references: [ma_cau_hoi, ma_mau, loai_cau_hoi], onUpdate: NoAction, map: "fk_cau_tra_loi_cau_hoi")
+  luachon            luachon?           @relation(fields: [ma_lua_chon, ma_cau_hoi], references: [ma_lua_chon, ma_cau_hoi], onUpdate: NoAction, map: "fk_cau_tra_loi_lua_chon")
+  phieutraloi        phieutraloi        @relation(fields: [ma_phieu, ma_mau], references: [ma_phieu, ma_mau], onDelete: Cascade, onUpdate: NoAction, map: "fk_cau_tra_loi_phieu")
+  cautraloiluachon   cautraloiluachon[]
+
+  @@unique([ma_cau_tra_loi, ma_cau_hoi, loai_cau_hoi], map: "uq_cau_tra_loi_loai")
+  @@unique([ma_phieu, ma_cau_hoi], map: "uq_cau_tra_loi_phieu_cau_hoi")
+  @@index([ma_cau_hoi], map: "idx_cau_tra_loi_cau_hoi")
+  @@index([ma_lua_chon], map: "idx_cau_tra_loi_lua_chon")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model cautraloiluachon {
+  ma_cau_tra_loi BigInt
+  ma_cau_hoi     BigInt
+  loai_cau_hoi   String    @default("CHON_NHIEU") @db.VarChar(20)
+  ma_lua_chon    BigInt
+  cautraloi      cautraloi @relation(fields: [ma_cau_tra_loi, ma_cau_hoi, loai_cau_hoi], references: [ma_cau_tra_loi, ma_cau_hoi, loai_cau_hoi], onDelete: Cascade, onUpdate: NoAction, map: "fk_ctllc_cau_tra_loi")
+  luachon        luachon   @relation(fields: [ma_lua_chon, ma_cau_hoi], references: [ma_lua_chon, ma_cau_hoi], onUpdate: NoAction, map: "fk_ctllc_lua_chon")
+
+  @@id([ma_cau_tra_loi, ma_lua_chon], map: "pk_cau_tra_loi_lua_chon")
+  @@index([ma_lua_chon], map: "idx_ctllc_lua_chon")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model chidinhcanlamsang {
+  ma_chi_dinh              BigInt                     @id(map: "pk_chi_dinh_cls") @default(autoincrement())
+  ma_phien_kham            BigInt
+  ma_bac_si                BigInt
+  muc_do_uu_tien           String                     @default("THUONG") @db.VarChar(10)
+  ly_do_chi_dinh           String?
+  ghi_chu                  String?
+  trang_thai               String                     @default("CHO_KET_QUA") @db.VarChar(20)
+  thoi_diem_chi_dinh       DateTime                   @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_cap_nhat       DateTime                   @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_huy            DateTime?                  @db.Timestamptz(6)
+  ma_nguoi_huy             BigInt?
+  ly_do_huy                String?
+  nhanvien                 nhanvien                   @relation(fields: [ma_bac_si], references: [ma_nhan_vien], onUpdate: NoAction, map: "fk_cdcls_bac_si")
+  nguoi                    nguoi?                     @relation(fields: [ma_nguoi_huy], references: [ma_nguoi], onDelete: Restrict, onUpdate: NoAction, map: "fk_cdcls_nguoi_huy")
+  phienkham                phienkham                  @relation(fields: [ma_phien_kham], references: [ma_phien_kham], onUpdate: NoAction, map: "fk_cdcls_phien_kham")
+  chitietchidinhcanlamsang chitietchidinhcanlamsang[]
+
+  @@index([ma_bac_si], map: "idx_cdcls_bac_si")
+  @@index([thoi_diem_chi_dinh], map: "idx_cdcls_dang_cho", where: raw("((trang_thai)::text = ANY ((ARRAY['CHO_KET_QUA'::character varying, 'MOT_PHAN'::character varying])::text[]))"))
+  @@index([ma_nguoi_huy], map: "idx_cdcls_nguoi_huy")
+  @@index([ma_phien_kham], map: "idx_cdcls_phien_kham")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model chitietchidinhcanlamsang {
+  ma_chi_tiet             BigInt            @id(map: "pk_ct_chi_dinh_cls") @default(autoincrement())
+  ma_chi_dinh             BigInt
+  ma_can_lam_sang         String            @db.VarChar(30)
+  trang_thai              String            @default("CHO_KET_QUA") @db.VarChar(20)
+  ma_ket_qua_can_lam_sang BigInt?
+  thoi_diem_co_ket_qua    DateTime?         @db.Timestamptz(6)
+  ghi_chu                 String?
+  chidinhcanlamsang       chidinhcanlamsang @relation(fields: [ma_chi_dinh], references: [ma_chi_dinh], onUpdate: NoAction, map: "fk_ctcdcls_chi_dinh")
+  danhmuccanlamsang       danhmuccanlamsang @relation(fields: [ma_can_lam_sang], references: [ma_can_lam_sang], onUpdate: NoAction, map: "fk_ctcdcls_danh_muc")
+  ketquacanlamsang        ketquacanlamsang? @relation(fields: [ma_ket_qua_can_lam_sang], references: [ma_ket_qua_can_lam_sang], onDelete: Restrict, onUpdate: NoAction, map: "fk_ctcdcls_ket_qua")
+
+  @@unique([ma_chi_dinh, ma_can_lam_sang], map: "uq_ctcdcls_muc")
+  @@index([ma_can_lam_sang], map: "idx_ctcdcls_danh_muc")
+  @@index([ma_ket_qua_can_lam_sang], map: "idx_ctcdcls_ket_qua")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model danhmuccanlamsang {
+  ma_can_lam_sang          String                     @id(map: "pk_danh_muc_can_lam_sang") @db.VarChar(30)
+  ten                      String                     @db.VarChar(200)
+  nhom                     String?                    @db.VarChar(100)
+  pham_vi                  String                     @default("CA_HAI") @db.VarChar(6)
+  cot_ket_qua              String[]
+  dang_su_dung             Boolean                    @default(true)
+  mo_ta                    String?
+  chitietchidinhcanlamsang chitietchidinhcanlamsang[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model danhmucloaimau {
+  ma_loai_mau String   @id(map: "pk_danh_muc_loai_mau") @db.VarChar(30)
+  ten_loai    String   @db.VarChar(150)
+  mo_ta       String?
+  maubieu     maubieu?
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model danhmucloaithongbao {
+  ma_loai_thong_bao String     @id(map: "pk_danh_muc_loai_thong_bao") @db.VarChar(30)
+  ten_loai          String     @db.VarChar(150)
+  mo_ta             String?
+  thongbao          thongbao[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model khoaphong {
+  ma_khoa_phong  BigInt      @id(map: "pk_khoa_phong") @default(autoincrement())
+  ten_khoa_phong String      @db.VarChar(150)
+  loai_khoa      String      @db.VarChar(50)
+  mo_ta          String?
+  ma_chi_nhanh   BigInt
+  chinhanh       chinhanh    @relation(fields: [ma_chi_nhanh], references: [ma_chi_nhanh], onUpdate: NoAction, map: "fk_khoa_phong_chi_nhanh")
+  nhanvien       nhanvien[]
+  phongkham      phongkham[]
+
+  @@unique([ma_khoa_phong, ma_chi_nhanh], map: "uq_khoa_chi_nhanh")
+  @@unique([ma_chi_nhanh, ten_khoa_phong], map: "uq_khoa_phong_chi_nhanh_ten")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model luachon {
+  ma_lua_chon      BigInt             @id(map: "pk_lua_chon") @default(autoincrement())
+  ma_cau_hoi       BigInt
+  loai_cau_hoi     String             @db.VarChar(20)
+  ma_code          String             @db.VarChar(50)
+  noi_dung         String
+  thu_tu           Int
+  cautraloi        cautraloi[]
+  cautraloiluachon cautraloiluachon[]
+  cauhoi           cauhoi             @relation(fields: [ma_cau_hoi, loai_cau_hoi], references: [ma_cau_hoi, loai_cau_hoi], onDelete: Cascade, map: "fk_lua_chon_cau_hoi")
+
+  @@unique([ma_lua_chon, ma_cau_hoi], map: "uq_lua_chon_cau_hoi")
+  @@unique([ma_cau_hoi, ma_code], map: "uq_lua_chon_code")
+  @@unique([ma_cau_hoi, thu_tu], map: "uq_lua_chon_thu_tu")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model makhoiphuc {
+  ma_khoi_phuc      BigInt    @id(map: "pk_ma_khoi_phuc") @default(autoincrement())
+  ma_tai_khoan      BigInt    @unique(map: "uq_ma_khoi_phuc_con_hieu_luc", where: raw("((thoi_diem_su_dung IS NULL) AND (thoi_diem_vo_hieu IS NULL))"))
+  ma_hash           Bytes
+  kenh_gui          String    @db.VarChar(10)
+  dia_chi_nhan      String    @db.VarChar(255)
+  dia_chi_ip        String?   @db.Inet
+  thoi_diem_tao     DateTime  @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_het_han DateTime  @db.Timestamptz(6)
+  so_lan_nhap_sai   Int       @default(0) @db.SmallInt
+  thoi_diem_su_dung DateTime? @db.Timestamptz(6)
+  thoi_diem_vo_hieu DateTime? @db.Timestamptz(6)
+  ly_do_vo_hieu     String?
+  taikhoan          taikhoan  @relation(fields: [ma_tai_khoan], references: [ma_tai_khoan], onUpdate: NoAction, map: "fk_ma_khoi_phuc_tai_khoan")
+
+  @@index([ma_tai_khoan, thoi_diem_tao], map: "idx_ma_khoi_phuc_tai_khoan_thoi_diem")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model maubieu {
+  ma_mau              BigInt         @id(map: "pk_mau_bieu") @default(autoincrement())
+  ma_code             String         @unique(map: "uq_mau_ba_dang_dung", where: raw("(((loai_mau)::text = 'BENH_AN'::text) AND ((trang_thai)::text = 'DANG_DUNG'::text))")) @db.VarChar(50)
+  phien_ban           Int            @default(1)
+  loai_mau            String         @unique(map: "uq_mau_bieu_phan_loai_dang_dung", where: raw("(((loai_mau)::text = 'PHAN_LOAI'::text) AND ((trang_thai)::text = 'DANG_DUNG'::text))")) @db.VarChar(30)
+  ten_mau             String         @db.VarChar(200)
+  mo_ta               String?
+  trang_thai          String         @default("NHAP") @db.VarChar(20)
+  ma_nguoi_tao        BigInt?
+  thoi_diem_tao       DateTime       @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_cap_nhat  DateTime       @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_phat_hanh DateTime?      @db.Timestamptz(6)
+  pham_vi_chia_se     String?        @db.VarChar(12)
+  hosobenhan          hosobenhan[]
+  danhmucloaimau      danhmucloaimau @relation(fields: [loai_mau], references: [ma_loai_mau], onUpdate: NoAction, map: "fk_mau_bieu_loai")
+  nguoi               nguoi?         @relation(fields: [ma_nguoi_tao], references: [ma_nguoi], onDelete: Restrict, onUpdate: NoAction, map: "fk_mau_bieu_nguoi_tao")
+  phanmau             phanmau[]
+  phienkham           phienkham[]
+  phieutraloi         phieutraloi[]
+
+  @@unique([ma_mau, loai_mau], map: "uq_mau_bieu_loai")
+  @@unique([ma_code, phien_ban], map: "uq_mau_bieu_phien_ban")
+  @@index([loai_mau], map: "idx_mau_bieu_loai")
+  @@index([ma_nguoi_tao], map: "idx_mau_bieu_nguoi_tao")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model phanmau {
+  ma_phan BigInt   @id(map: "pk_phan_mau") @default(autoincrement())
+  ma_mau  BigInt
+  tieu_de String   @db.VarChar(200)
+  mo_ta   String?
+  thu_tu  Int
+  cauhoi  cauhoi[]
+  maubieu maubieu  @relation(fields: [ma_mau], references: [ma_mau], onDelete: Cascade, onUpdate: NoAction, map: "fk_phan_mau_mau")
+
+  @@unique([ma_phan, ma_mau], map: "uq_phan_mau_mau")
+  @@unique([ma_mau, thu_tu], map: "uq_phan_mau_thu_tu")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model phiendangnhap {
+  ma_phien_dang_nhap       BigInt                @id(map: "pk_phien_dang_nhap") @default(autoincrement())
+  ma_tai_khoan             BigInt
+  nen_tang                 String?               @db.VarChar(10)
+  ten_thiet_bi             String?               @db.VarChar(150)
+  dia_chi_ip_cuoi          String?               @db.Inet
+  thoi_diem_tao            DateTime              @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_hoat_dong_cuoi DateTime              @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_het_han        DateTime              @db.Timestamptz(6)
+  thoi_diem_thu_hoi        DateTime?             @db.Timestamptz(6)
+  ly_do_thu_hoi            String?
+  ma_nguoi_thu_hoi         BigInt?
+  nguoi                    nguoi?                @relation(fields: [ma_nguoi_thu_hoi], references: [ma_nguoi], onDelete: Restrict, onUpdate: NoAction, map: "fk_phien_dang_nhap_nguoi_thu_hoi")
+  taikhoan                 taikhoan              @relation(fields: [ma_tai_khoan], references: [ma_tai_khoan], onUpdate: NoAction, map: "fk_phien_dang_nhap_tai_khoan")
+  refreshtoken             refreshtoken?
+  thietbinhanthongbao      thietbinhanthongbao[]
+
+  @@unique([ma_phien_dang_nhap, ma_tai_khoan], map: "uq_phien_dang_nhap_tai_khoan")
+  @@index([thoi_diem_het_han], map: "idx_phien_dang_nhap_het_han")
+  @@index([ma_nguoi_thu_hoi], map: "idx_phien_dang_nhap_nguoi_thu_hoi")
+  @@index([ma_tai_khoan], map: "idx_phien_dang_nhap_tai_khoan")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model phieuphanloai {
+  ma_phieu                                                    BigInt        @id(map: "pk_phieu_phan_loai")
+  loai_mau                                                    String? @db.VarChar(30)
+  ket_qua_goi_y                                               String        @db.VarChar(3)
+  phien_ban_quy_tac                                           String        @db.VarChar(30)
+  thoi_diem_tao                                               DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  ma_nguoi_xac_nhan                                           BigInt?
+  thoi_diem_xac_nhan                                          DateTime?     @db.Timestamptz(6)
+  nhanvien                                                    nhanvien?     @relation(fields: [ma_nguoi_xac_nhan], references: [ma_nhan_vien], onDelete: Restrict, onUpdate: NoAction, map: "fk_phieu_phan_loai_nguoi_xac_nhan")
+  phieutraloi_phieuphanloai_ma_phieu_loai_mauTophieutraloi    phieutraloi?  @relation("phieuphanloai_ma_phieu_loai_mauTophieutraloi", fields: [ma_phieu, loai_mau], references: [ma_phieu, loai_mau], onUpdate: NoAction, map: "fk_phieu_phan_loai_phieu")
+  phieutraloi_phieutraloi_ma_subtype_phan_loaiTophieuphanloai phieutraloi[] @relation("phieutraloi_ma_subtype_phan_loaiTophieuphanloai")
+
+  @@index([ma_nguoi_xac_nhan], map: "idx_phieu_phan_loai_nguoi_xac_nhan")
+
+  @@unique([ma_phieu, loai_mau])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model phieutraloi {
+  ma_phieu                                                      BigInt         @id(map: "pk_phieu_tra_loi") @default(autoincrement())
+  ma_mau                                                        BigInt
+  loai_mau                                                      String         @db.VarChar(30)
+  ma_benh_nhan                                                  BigInt?
+  ma_ho_so                                                      BigInt?
+  ma_nguoi_tra_loi                                              BigInt?
+  trang_thai                                                    String         @default("DANG_TRA_LOI") @db.VarChar(20)
+  thoi_diem_tao                                                 DateTime       @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_nop                                                 DateTime?      @db.Timestamptz(6)
+  ma_subtype_phan_loai                                          BigInt?        @default(dbgenerated("\nCASE\n    WHEN (((loai_mau)::text = 'PHAN_LOAI'::text) AND ((trang_thai)::text = 'DA_NOP'::text)) THEN ma_phieu\n    ELSE NULL::bigint\nEND"))
+  ma_phien_kham                                                 BigInt?
+  cautraloi                                                     cautraloi[]
+  phieuphanloai_phieuphanloai_ma_phieu_loai_mauTophieutraloi    phieuphanloai? @relation("phieuphanloai_ma_phieu_loai_mauTophieutraloi")
+  benhnhan                                                      benhnhan?      @relation(fields: [ma_benh_nhan], references: [ma_benh_nhan], onDelete: Restrict, onUpdate: NoAction, map: "fk_phieu_tra_loi_benh_nhan")
+  hosobenhan                                                    hosobenhan?    @relation(fields: [ma_ho_so, ma_benh_nhan], references: [ma_ho_so, ma_benh_nhan], onDelete: Restrict, onUpdate: NoAction, map: "fk_phieu_tra_loi_ho_so")
+  maubieu                                                       maubieu        @relation(fields: [ma_mau, loai_mau], references: [ma_mau, loai_mau], onUpdate: NoAction, map: "fk_phieu_tra_loi_mau")
+  nguoi                                                         nguoi?         @relation(fields: [ma_nguoi_tra_loi], references: [ma_nguoi], onDelete: Restrict, onUpdate: NoAction, map: "fk_phieu_tra_loi_nguoi_tra_loi")
+  phieuphanloai_phieutraloi_ma_subtype_phan_loaiTophieuphanloai phieuphanloai? @relation("phieutraloi_ma_subtype_phan_loaiTophieuphanloai", fields: [ma_subtype_phan_loai], references: [ma_phieu], onDelete: NoAction, onUpdate: NoAction, map: "fk_phieu_tra_loi_phan_loai")
+  phienkham_phieutraloi_ma_phien_kham_ma_ho_soTophienkham       phienkham?     @relation("phieutraloi_ma_phien_kham_ma_ho_soTophienkham", fields: [ma_phien_kham, ma_ho_so], references: [ma_phien_kham, ma_ho_so], onDelete: NoAction, onUpdate: NoAction, map: "fk_tra_loi_phien_hoso")
+  phienkham_phieutraloi_ma_phien_kham_ma_mauTophienkham         phienkham?     @relation("phieutraloi_ma_phien_kham_ma_mauTophienkham", fields: [ma_phien_kham, ma_mau], references: [ma_phien_kham, ma_mau], onDelete: NoAction, onUpdate: NoAction, map: "fk_tra_loi_phien_mau")
+
+  @@unique([ma_phieu, loai_mau], map: "uq_phieu_tra_loi_loai")
+  @@unique([ma_phieu, ma_mau], map: "uq_phieu_tra_loi_mau")
+  @@index([ma_benh_nhan], map: "idx_phieu_tra_loi_benh_nhan")
+  @@index([ma_ho_so], map: "idx_phieu_tra_loi_ho_so")
+  @@index([ma_mau], map: "idx_phieu_tra_loi_mau")
+  @@index([ma_nguoi_tra_loi], map: "idx_phieu_tra_loi_nguoi_tra_loi")
+  @@index([ma_subtype_phan_loai], map: "idx_phieu_tra_loi_subtype_phan_loai", where: raw("(ma_subtype_phan_loai IS NOT NULL)"))
+  @@index([ma_phien_kham], map: "idx_tra_loi_phien", where: raw("(ma_phien_kham IS NOT NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model refreshtoken {
+  ma_refresh_token     BigInt        @id(map: "pk_refresh_token") @default(autoincrement())
+  ma_phien_dang_nhap   BigInt        @unique(map: "uq_refresh_token_chua_su_dung", where: raw("(thoi_diem_da_su_dung IS NULL)"))
+  ma_token_truoc       BigInt?       @unique(map: "uq_refresh_token_truoc")
+  token_hash           Bytes         @unique(map: "uq_refresh_token_hash")
+  thoi_diem_tao        DateTime      @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_het_han    DateTime      @db.Timestamptz(6)
+  thoi_diem_da_su_dung DateTime?     @db.Timestamptz(6)
+  phiendangnhap        phiendangnhap @relation(fields: [ma_phien_dang_nhap], references: [ma_phien_dang_nhap], onUpdate: NoAction, map: "fk_refresh_token_phien")
+  refreshtoken         refreshtoken? @relation("refreshtokenTorefreshtoken", fields: [ma_token_truoc], references: [ma_refresh_token], onUpdate: NoAction, map: "fk_refresh_token_truoc")
+  other_refreshtoken   refreshtoken? @relation("refreshtokenTorefreshtoken")
+
+  @@index([ma_phien_dang_nhap], map: "idx_refresh_token_phien")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model thietbinhanthongbao {
+  ma_thiet_bi        BigInt         @id(map: "pk_thiet_bi_nhan_thong_bao") @default(autoincrement())
+  ma_tai_khoan       BigInt
+  ma_phien_dang_nhap BigInt?
+  ma_ung_dung        String         @db.VarChar(50)
+  nha_cung_cap       String         @db.VarChar(10)
+  nen_tang           String?        @db.VarChar(10)
+  token              String
+  du_lieu_bo_sung    Json?
+  thoi_diem_tao      DateTime       @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_cap_nhat DateTime       @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_vo_hieu  DateTime?      @db.Timestamptz(6)
+  ly_do_vo_hieu      String?
+  phiendangnhap      phiendangnhap? @relation(fields: [ma_phien_dang_nhap, ma_tai_khoan], references: [ma_phien_dang_nhap, ma_tai_khoan], onUpdate: NoAction, map: "fk_tbntb_phien")
+  taikhoan           taikhoan       @relation(fields: [ma_tai_khoan], references: [ma_tai_khoan], onUpdate: NoAction, map: "fk_tbntb_tai_khoan")
+
+  @@unique([nha_cung_cap, token], map: "uq_tbntb_token_hieu_luc", where: raw("(thoi_diem_vo_hieu IS NULL)"))
+  @@index([ma_phien_dang_nhap], map: "idx_tbntb_phien")
+  @@index([ma_tai_khoan], map: "idx_tbntb_tai_khoan")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model thongbao {
+  ma_thong_bao        BigInt              @id(map: "pk_thong_bao") @default(autoincrement())
+  ma_tai_khoan        BigInt
+  ma_loai_thong_bao   String              @db.VarChar(30)
+  ma_ung_dung         String?             @db.VarChar(50)
+  tieu_de             String              @db.VarChar(200)
+  noi_dung            String?
+  du_lieu             Json?
+  thoi_diem_tao       DateTime            @default(dbgenerated("CURRENT_TIMESTAMP")) @db.Timestamptz(6)
+  thoi_diem_doc       DateTime?           @db.Timestamptz(6)
+  thoi_diem_xoa       DateTime?           @db.Timestamptz(6)
+  danhmucloaithongbao danhmucloaithongbao @relation(fields: [ma_loai_thong_bao], references: [ma_loai_thong_bao], onUpdate: NoAction, map: "fk_thong_bao_loai")
+  taikhoan            taikhoan            @relation(fields: [ma_tai_khoan], references: [ma_tai_khoan], onUpdate: NoAction, map: "fk_thong_bao_tai_khoan")
+
+  @@index([ma_tai_khoan], map: "idx_thong_bao_chua_doc", where: raw("((thoi_diem_doc IS NULL) AND (thoi_diem_xoa IS NULL))"))
+  @@index([ma_loai_thong_bao], map: "idx_thong_bao_loai")
+  @@index([ma_tai_khoan, thoi_diem_tao(sort: Desc)], map: "idx_thong_bao_tai_khoan_thoi_diem")
 }

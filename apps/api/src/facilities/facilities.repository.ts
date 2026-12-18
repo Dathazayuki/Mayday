@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { conflict, invalidReference } from '../common/app.exception.js';
-import { toDbId } from '../prisma/db-id.js';
+import { fromDbId, toDbId } from '../prisma/db-id.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../prisma/prisma-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -22,55 +22,21 @@ import {
 const ROOM_NAME_UNIQUE = 'phongkham_ma_chi_nhanh_ten_phong_kham_key';
 const ROOM_BRANCH_FK = 'phongkham_ma_chi_nhanh_fkey';
 
-/** Bảng `chinhanh`, `phongkham` và đếm `nhanvien` theo chi nhánh. */
+/** Bảng `chinhanh`, `phongkham`, `khoaphong` và đếm `nhanvien` theo chi nhánh. */
 @Injectable()
 export class FacilitiesRepository {
-  private tsReady?: Promise<void>;
-
   constructor(private readonly prisma: PrismaService) {}
-
-  private ensureBranchTimestamps(): Promise<void> {
-    this.tsReady ??= this.prisma.db
-      .$executeRaw`CREATE TABLE IF NOT EXISTS w3_branch_timestamps (
-        ma_chi_nhanh BIGINT PRIMARY KEY,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )`
-      .then(
-        () => undefined,
-        (err: unknown) => {
-          this.tsReady = undefined;
-          throw err;
-        },
-      );
-    return this.tsReady;
-  }
-
-  private async attachTimestamps(records: BranchRecord[]): Promise<BranchRecord[]> {
-    if (records.length === 0) return records;
-    await this.ensureBranchTimestamps();
-    const ids = records.map((r) => toDbId(r.id));
-    const rows = await this.prisma.db.$queryRaw<
-      { ma_chi_nhanh: bigint; created_at: Date; updated_at: Date }[]
-    >`SELECT ma_chi_nhanh, created_at, updated_at FROM w3_branch_timestamps WHERE ma_chi_nhanh = ANY(${ids}::bigint[])`;
-    const map = new Map(rows.map((r) => [Number(r.ma_chi_nhanh), r]));
-    return records.map((rec) => {
-      const ts = map.get(rec.id);
-      return ts ? { ...rec, createdAt: ts.created_at, updatedAt: ts.updated_at } : rec;
-    });
-  }
 
   // ---- Chi nhánh ----
 
   async listBranches(): Promise<BranchRecord[]> {
     const rows = await this.prisma.db.chinhanh.findMany({ orderBy: { ma_chi_nhanh: 'asc' } });
-    return this.attachTimestamps(rows.map(toBranchRecord));
+    return rows.map(toBranchRecord);
   }
 
   async getBranch(id: number): Promise<BranchRecord | null> {
     const row = await this.prisma.db.chinhanh.findUnique({ where: { ma_chi_nhanh: toDbId(id) } });
-    if (!row) return null;
-    return (await this.attachTimestamps([toBranchRecord(row)]))[0]!;
+    return row && toBranchRecord(row);
   }
 
   async branchNameExists(name: string, excludeId?: number): Promise<boolean> {
@@ -85,23 +51,12 @@ export class FacilitiesRepository {
   }
 
   async countDepartments(branchId: number): Promise<number> {
-    const exists = await this.prisma.db.$queryRaw<{ t: string | null }[]>`
-      SELECT to_regclass('w4_departments')::text AS t`;
-    if (!exists[0]?.t) return 0;
-    const rows = await this.prisma.db.$queryRaw<{ count: bigint }[]>`
-      SELECT count(*)::bigint AS count FROM w4_departments WHERE branch_id = ${toDbId(branchId)}`;
-    return Number(rows[0]?.count ?? 0);
+    return this.prisma.db.khoaphong.count({ where: { ma_chi_nhanh: toDbId(branchId) } });
   }
 
   async createBranch(branch: NewBranch): Promise<BranchRecord> {
     const row = await this.prisma.db.chinhanh.create({ data: newBranchToDb(branch) });
-    await this.ensureBranchTimestamps();
-    const now = new Date();
-    await this.prisma.db.$executeRaw`
-      INSERT INTO w3_branch_timestamps (ma_chi_nhanh, created_at, updated_at)
-      VALUES (${row.ma_chi_nhanh}, ${now}, ${now})
-      ON CONFLICT (ma_chi_nhanh) DO NOTHING`;
-    return { ...toBranchRecord(row), createdAt: now, updatedAt: now };
+    return toBranchRecord(row);
   }
 
   async updateBranch(id: number, changes: BranchChanges): Promise<BranchRecord> {
@@ -109,17 +64,7 @@ export class FacilitiesRepository {
       where: { ma_chi_nhanh: toDbId(id) },
       data: branchChangesToDb(changes),
     });
-    await this.ensureBranchTimestamps();
-    const existing = await this.prisma.db.$queryRaw<{ created_at: Date; updated_at: Date }[]>`
-      SELECT created_at, updated_at FROM w3_branch_timestamps WHERE ma_chi_nhanh = ${toDbId(id)}`;
-    const createdAt = existing[0]?.created_at ?? new Date();
-    const prevUpdated = existing[0]?.updated_at?.getTime() ?? createdAt.getTime();
-    const updatedAt = new Date(Math.max(Date.now(), prevUpdated + 5));
-    await this.prisma.db.$executeRaw`
-      INSERT INTO w3_branch_timestamps (ma_chi_nhanh, created_at, updated_at)
-      VALUES (${toDbId(id)}, ${createdAt}, ${updatedAt})
-      ON CONFLICT (ma_chi_nhanh) DO UPDATE SET updated_at = EXCLUDED.updated_at`;
-    return { ...toBranchRecord(row), createdAt, updatedAt };
+    return toBranchRecord(row);
   }
 
   async deleteBranch(id: number): Promise<void> {
@@ -173,6 +118,26 @@ export class FacilitiesRepository {
     await this.guardDelete(() =>
       this.prisma.db.phongkham.delete({ where: { ma_phong_kham: toDbId(id) } }),
     );
+  }
+
+  /** Chi nhánh chứa khoa (khoaphong), dùng để kiểm tra khi tạo nhân viên. */
+  async findDepartmentBranch(departmentId: number): Promise<number | null> {
+    const row = await this.prisma.db.khoaphong.findUnique({
+      where: { ma_khoa_phong: toDbId(departmentId) },
+      select: { ma_chi_nhanh: true },
+    });
+    return row ? fromDbId(row.ma_chi_nhanh) : null;
+  }
+
+  /** Khoa chứa phòng (phongkham), dùng để kiểm tra khi tạo nhân viên. */
+  async findRoomDepartment(roomId: number): Promise<number | null> {
+    const row = await this.prisma.db.phongkham.findUnique({
+      where: { ma_phong_kham: toDbId(roomId) },
+      select: { ma_khoa_phong: true },
+    });
+    return row?.ma_khoa_phong !== null && row?.ma_khoa_phong !== undefined
+      ? fromDbId(row.ma_khoa_phong)
+      : null;
   }
 
   /**

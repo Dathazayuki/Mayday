@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { PermissionChecker } from '../permissions/permission-checker.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { RolesRepository } from '../roles/roles.repository.js';
 import type { PrescriptionsRepository } from './prescriptions.repository.js';
@@ -19,10 +20,15 @@ describe('PrescriptionsService', () => {
     notify: vi.fn(),
   } as unknown as NotificationsService;
 
-  const service = new PrescriptionsService(repo, roles, notifications);
+  const permissions = {
+    roleHasAny: vi.fn().mockResolvedValue(true),
+  } as unknown as PermissionChecker;
+
+  const service = new PrescriptionsService(repo, roles, notifications, permissions);
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(permissions.roleHasAny).mockResolvedValue(true);
   });
 
   it('rejects empty items with 8001 and missing medicine_name with 8002', async () => {
@@ -41,29 +47,27 @@ describe('PrescriptionsService', () => {
       displayName: 'Bác sĩ',
       description: null,
     });
-    vi.mocked(repo.findMedicalRecord).mockResolvedValue({
-      recordId: 10,
-      patientId: 50,
-      assignedDoctorId: 99,
-      status: 'in_progress',
+    vi.mocked(repo.create).mockImplementationOnce(async (_input, authorize) => {
+      authorize({
+        recordId: 10,
+        patientId: 50,
+        assignedDoctorId: 99,
+        status: 'in_progress',
+      });
+      return null;
     });
     await expect(
       service.create(2, 2, { medical_record_id: '10', items: [{ medicine_name: 'Cetirizine' }] }),
     ).rejects.toMatchObject({ code: '3105' });
 
-    vi.mocked(repo.findMedicalRecord).mockResolvedValue({
-      recordId: 10,
-      patientId: 50,
-      assignedDoctorId: 2,
-      status: 'in_progress',
-    });
-    vi.mocked(repo.findByRecordId).mockResolvedValue({
-      prescription_id: '1',
-      medical_record_id: '10',
-      created_by: '2',
-      note: null,
-      items: [],
-      created_at: '2026-12-14T00:00:00.000Z',
+    vi.mocked(repo.create).mockImplementationOnce(async (_input, authorize) => {
+      authorize({
+        recordId: 10,
+        patientId: 50,
+        assignedDoctorId: 2,
+        status: 'in_progress',
+      });
+      return null;
     });
     await expect(
       service.create(2, 2, { medical_record_id: '10', items: [{ medicine_name: 'Cetirizine' }] }),
@@ -77,13 +81,6 @@ describe('PrescriptionsService', () => {
       displayName: 'Bác sĩ',
       description: null,
     });
-    vi.mocked(repo.findMedicalRecord).mockResolvedValue({
-      recordId: 10,
-      patientId: 50,
-      assignedDoctorId: 2,
-      status: 'in_progress',
-    });
-    vi.mocked(repo.findByRecordId).mockResolvedValue(null);
     const created = {
       prescription_id: '7',
       medical_record_id: '10',
@@ -101,7 +98,7 @@ describe('PrescriptionsService', () => {
       ],
       created_at: '2026-12-14T00:00:00.000Z',
     };
-    vi.mocked(repo.create).mockResolvedValue(created);
+    vi.mocked(repo.create).mockResolvedValue({ patientId: 50, prescription: created });
 
     const res = await service.create(2, 2, {
       medical_record_id: '10',
@@ -110,7 +107,7 @@ describe('PrescriptionsService', () => {
     });
     expect(res).toEqual(created);
     expect(notifications.notify).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 50, type: 'prescription', referenceId: '10' }),
+      expect.objectContaining({ userId: 50, type: 'prescription', referenceId: '7' }),
     );
   });
 });
