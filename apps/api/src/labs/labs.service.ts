@@ -1,21 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { LabRequestData, LabResultRequestData } from '@drmayday/shared';
 import { AppException } from '../common/app.exception.js';
+import { assertOrderAccess, orderText, parseRecordId } from '../common/clinical-order.js';
+import { PermissionChecker } from '../permissions/permission-checker.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PATIENT_ROLE_NAME } from '../roles/role-names.js';
 import { RolesRepository } from '../roles/roles.repository.js';
 import { LabsRepository } from './labs.repository.js';
 
-function parsePositiveId(raw: unknown, field: string): number {
-  if (raw === undefined || raw === null || raw === '') {
-    throw new AppException('2001', { field });
-  }
-  const str = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
-  if (!/^\d+$/.test(str)) throw new AppException('2003', { field });
-  const id = Number(str);
-  if (!Number.isSafeInteger(id) || id < 1) throw new AppException('2003', { field });
-  return id;
-}
+const MAX_LAB_ITEMS = 20;
 
 @Injectable()
 export class LabsService {
@@ -23,57 +16,50 @@ export class LabsService {
     private readonly repo: LabsRepository,
     private readonly roles: RolesRepository,
     private readonly notifications: NotificationsService,
+    private readonly permissions: PermissionChecker,
   ) {}
 
   async createRequest(userId: number, roleId: number, body: unknown): Promise<LabRequestData> {
-    const obj =
-      body !== null && typeof body === 'object' && !Array.isArray(body)
-        ? (body as Record<string, unknown>)
-        : {};
-
-    const recordId = parsePositiveId(obj.medical_record_id, 'medical_record_id');
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      throw new AppException('2002', { field: 'body' });
+    }
+    const obj = body as Record<string, unknown>;
+    const recordId = parseRecordId(obj.medical_record_id);
     const rawItems = obj.items;
-    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    if (rawItems == null || (Array.isArray(rawItems) && !rawItems.length)) {
       throw new AppException('8101', { field: 'items' });
     }
+    if (!Array.isArray(rawItems)) throw new AppException('2002', { field: 'items' });
+    if (rawItems.length > MAX_LAB_ITEMS) throw new AppException('2003', { field: 'items' });
 
-    const items: { test_name: string; description?: string }[] = [];
-    for (const rawItem of rawItems) {
+    const items = rawItems.map((rawItem: unknown) => {
       if (rawItem === null || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
-        throw new AppException('8102', { field: 'test_name' });
+        throw new AppException('2002', { field: 'items' });
       }
-      const itemObj = rawItem as Record<string, unknown>;
-      const testName = typeof itemObj.test_name === 'string' ? itemObj.test_name.trim() : '';
+      const item = rawItem as Record<string, unknown>;
+      const testName = orderText(item.test_name, 'test_name', 100);
       if (!testName) throw new AppException('8102', { field: 'test_name' });
-      items.push({
+      return {
         test_name: testName,
-        description: typeof itemObj.description === 'string' ? itemObj.description : undefined,
-      });
-    }
-
-    const role = await this.roles.findById(roleId);
-    if (role?.name === PATIENT_ROLE_NAME) throw new AppException('3101');
-
-    const record = await this.repo.findMedicalRecord(recordId);
-    if (!record) throw new AppException('4001');
-
-    const note = typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : null;
-    const created = await this.repo.createRequest({
-      medicalRecordId: recordId,
-      requestedBy: userId,
-      note,
-      items,
+        description: orderText(item.description, 'description', 500),
+      };
     });
+    const note = orderText(obj.note, 'note', 1000) ?? null;
+    const role = await this.roles.findById(roleId);
+    const { request, patientId } = await this.repo.createRequest(
+      { medicalRecordId: recordId, requestedBy: userId, note, items },
+      (record) => assertOrderAccess(role?.name ?? '', userId, record),
+    );
 
     await this.notifications.notify({
-      userId: record.patientId,
+      userId: patientId,
       title: 'Chỉ định xét nghiệm mới',
       body: `Bác sĩ đã chỉ định ${items.length} xét nghiệm cho bệnh án #${recordId}.`,
       type: 'lab_request',
-      referenceId: String(recordId),
+      referenceId: request.id,
     });
 
-    return created;
+    return request;
   }
 
   async getResults(
@@ -81,12 +67,19 @@ export class LabsService {
     roleId: number,
     recordIdRaw: string,
   ): Promise<LabResultRequestData[]> {
-    const recordId = parsePositiveId(recordIdRaw, 'record_id');
+    const recordId = parseRecordId(recordIdRaw, 'record_id');
+    const role = await this.roles.findById(roleId);
+    if (
+      !role ||
+      (role.name !== PATIENT_ROLE_NAME &&
+        !(await this.permissions.roleHasAny(roleId, ['view_medical_records'])))
+    ) {
+      throw new AppException('3101');
+    }
     const record = await this.repo.findMedicalRecord(recordId);
     if (!record) throw new AppException('4001');
 
-    const role = await this.roles.findById(roleId);
-    if (role?.name === PATIENT_ROLE_NAME && record.patientId !== userId) {
+    if (role.name === PATIENT_ROLE_NAME && record.patientId !== userId) {
       throw new AppException('3106');
     }
 
@@ -100,15 +93,14 @@ export class LabsService {
     body: unknown,
   ): Promise<{ saved: true }> {
     const role = await this.roles.findById(roleId);
-    if (role?.name === PATIENT_ROLE_NAME) throw new AppException('3101');
+    if (!role || role.name === PATIENT_ROLE_NAME) throw new AppException('3101');
 
-    const itemId = parsePositiveId(itemIdRaw, 'item_id');
+    const itemId = parseRecordId(itemIdRaw, 'item_id');
     const obj =
       body !== null && typeof body === 'object' && !Array.isArray(body)
         ? (body as Record<string, unknown>)
         : {};
-    const resultValue =
-      typeof obj.result_value === 'string' ? obj.result_value.trim() : '';
+    const resultValue = typeof obj.result_value === 'string' ? obj.result_value.trim() : '';
     if (!resultValue) throw new AppException('2001', { field: 'result_value' });
     const resultNote =
       typeof obj.result_note === 'string' && obj.result_note.trim() ? obj.result_note.trim() : null;
@@ -128,7 +120,7 @@ export class LabsService {
         title: 'Đã có kết quả xét nghiệm',
         body: `Kết quả xét nghiệm cho bệnh án #${updated.recordId} đã được cập nhật.`,
         type: 'lab_result',
-        referenceId: String(updated.recordId),
+        referenceId: String(updated.requestId),
       });
     }
     return { saved: true };
