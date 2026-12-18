@@ -1,10 +1,3 @@
-databases:
-  - name: drmayday-db
-    databaseName: drmayday
-    user: drmayday
-    region: singapore
-    plan: free
-
 services:
   # Backend API (NestJS)
   - type: web
@@ -20,9 +13,7 @@ services:
       - key: PORT
         value: 10000
       - key: DATABASE_URL
-        fromDatabase:
-          name: drmayday-db
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         value: 6846d3424c02aa007650463407aad828d4659822dc8f697cba42acd9af2ec44b
       - key: JWT_EXPIRES_IN
