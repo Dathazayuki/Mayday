@@ -1,6 +1,7 @@
 import { UAS7_WEEK_DAYS, UAS7_WEEK_MAX, type Uas7WeekData } from '@drmayday/shared';
 import { StyleSheet, Text, View } from 'react-native';
 import { formatDisplayDate } from '@/lib/local-date';
+import { colors, radius, shadows } from '@/theme';
 
 export function WeekCard({ week }: { week: Uas7WeekData }) {
   return (
@@ -24,13 +25,12 @@ const styles = StyleSheet.create({
   card: {
     gap: 6,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   title: { fontSize: 20, fontWeight: '700' },
-  period: { fontSize: 18, color: '#595959' },
-  score: { fontSize: 32, fontWeight: '700', color: '#1d39c4' },
+  period: { fontSize: 18, color: colors.ink2 },
+  score: { fontSize: 32, fontWeight: '700', color: colors.primary },
   line: { fontSize: 18 },
 });

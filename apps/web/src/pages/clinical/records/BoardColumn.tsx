@@ -1,4 +1,4 @@
-import { ShrinkOutlined } from '@ant-design/icons';
+import { InboxOutlined, ShrinkOutlined } from '@ant-design/icons';
 import {
   MEDICAL_RECORD_STATUS_LABELS,
   type MedicalRecordCountsQuery,
@@ -8,6 +8,7 @@ import {
 import { Button, Skeleton } from 'antd';
 import type { DragEvent, ReactNode } from 'react';
 import { useColumnRecords } from '../../../clinical/medical-records-api';
+import { MEDICAL_RECORD_STATUS_TONES } from '../../../clinical/status-tones';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
 
 /** Vai trò của cột khi đang kéo một thẻ: `target` là đích hợp lệ (sáng lên), `muted` thì mờ đi. */
@@ -43,6 +44,9 @@ export function BoardColumn({
   const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useColumnRecords(status, filter, !collapsed);
   const countText = <span className="num dm-board__count">{count ?? '–'}</span>;
+  const dot = (
+    <span className={`dm-dot dm-dot--${MEDICAL_RECORD_STATUS_TONES[status]}`} aria-hidden="true" />
+  );
   // preventDefault ở dragenter/dragover là cách HTML5 đánh dấu "thả được vào đây".
   const allowDrop = (event: DragEvent) => {
     if (drop === 'target') event.preventDefault();
@@ -73,6 +77,7 @@ export function BoardColumn({
           aria-label={count === undefined ? `Mở cột ${label}` : `Mở cột ${label} (${count})`}
           onClick={onToggle}
         >
+          {dot}
           <span className="dm-board__col-title">{label}</span>
           {countText}
           {drop === 'target' && <span className="dm-board__drop-hint">Thả để huỷ</span>}
@@ -92,6 +97,7 @@ export function BoardColumn({
   return (
     <section {...columnProps}>
       <header className="dm-board__col-head">
+        {dot}
         <span className="dm-board__col-title">{label}</span>
         {countText}
         {onToggle && (
@@ -112,7 +118,10 @@ export function BoardColumn({
           records.map((record) => renderCard(record))
         )}
         {!isPending && !error && records.length === 0 && (
-          <div className="dm-board__empty">Không có bệnh án</div>
+          <div className="dm-board__empty">
+            <InboxOutlined />
+            Không có bệnh án
+          </div>
         )}
         {hasNextPage && (
           <Button block loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>

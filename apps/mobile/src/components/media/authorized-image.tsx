@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ImageStyle, type StyleProp } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { API_BASE_URL } from '@/lib/config';
+import { colors } from '@/theme';
 
 interface AuthorizedImageProps {
   /** file_url do API trả (đường dẫn tương đối, MT-84). */
@@ -66,12 +67,12 @@ export function AuthorizedImage({ fileUrl, style, contentFit = 'cover' }: Author
 }
 
 const styles = StyleSheet.create({
-  image: { backgroundColor: '#f0f0f0' },
+  image: { backgroundColor: colors.line2 },
   placeholder: {
-    backgroundColor: '#f5f5f5',
+    backgroundColor: colors.line2,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 8,
   },
-  failedText: { fontSize: 18, color: '#8c8c8c', textAlign: 'center' },
+  failedText: { fontSize: 18, color: colors.ink3, textAlign: 'center' },
 });

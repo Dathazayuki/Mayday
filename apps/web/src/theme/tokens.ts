@@ -1,28 +1,17 @@
+import { brandGradientStops, palette } from '@drmayday/shared';
+
 /**
- * Token giao diện — NGUỒN DUY NHẤT của mã màu, phông, bo góc, bóng (spec giao diện Cendo, mục 2).
- * Theme antd (antd-theme.ts) và biến CSS --dm-* (css-variables.ts) đều sinh từ đây; nơi khác không viết hex.
+ * Token giao diện Web. Màu lấy từ bảng màu dùng chung `palette` (@drmayday/shared, giao diện đợt 2);
+ * file này là nơi DUY NHẤT của Web ghép mã màu (dải chuyển màu, bóng). Theme antd (antd-theme.ts)
+ * và biến CSS --dm-* (css-variables.ts) đều sinh từ đây; nơi khác không viết hex/rgba.
  */
-export const colors = {
-  primary: '#1677FF',
-  primaryHover: '#0958D9',
-  primaryActive: '#003EB3',
-  primaryWeak: 'rgba(22,119,255,0.12)',
-  bg: '#EBEEF2',
-  surface: '#FFFFFF',
-  ink: '#20242A',
-  ink2: '#565D64',
-  ink3: '#8B9299',
-  line: '#E1E5EA',
-  line2: '#EDF0F3',
-  rowHover: '#F7F9FB',
-  green: '#4E9A5A',
-  greenWeak: 'rgba(78,154,90,0.15)',
-  amber: '#9C6B15',
-  amberWeak: 'rgba(181,121,31,0.15)',
-  red: '#B8433A',
-  redWeak: 'rgba(184,67,58,0.12)',
-  slate: '#3B4045',
-  slateWeak: 'rgba(59,64,69,0.10)',
+export const colors = palette;
+
+const [deep, mid, bright] = brandGradientStops;
+
+export const gradients = {
+  /** Banner Tổng quan, logo, nửa thương hiệu của màn đăng nhập. */
+  brand: `linear-gradient(120deg, ${deep} 0%, ${mid} 55%, ${bright} 100%)`,
 } as const;
 
 export const fonts = {
@@ -34,7 +23,11 @@ export const fonts = {
 export const radius = { xs: 6, sm: 10, md: 16, lg: 22 } as const;
 
 export const shadows = {
-  soft: '0 1px 2px rgba(20,24,30,0.05), 0 8px 24px rgba(20,24,30,0.07)',
-  card: '0 10px 34px rgba(20,24,30,0.10)',
-  pop: '0 20px 60px rgba(20,24,30,0.22)',
+  soft: '0 1px 2px rgba(16,40,44,0.04), 0 6px 20px rgba(16,40,44,0.06)',
+  card: '0 10px 34px rgba(16,40,44,0.10)',
+  pop: '0 24px 64px rgba(16,40,44,0.22)',
+  /** Bóng màu thương hiệu dưới banner và logo. */
+  brand: '0 10px 24px rgba(12,124,119,0.26)',
+  /** Bóng nhẹ dưới nút chính. */
+  button: '0 4px 12px rgba(12,124,119,0.22)',
 } as const;

@@ -1,9 +1,9 @@
 import { KeyOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import { initials } from '@drmayday/shared';
 import { Button, Dropdown, type MenuProps } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/useAuth';
-import { initials } from './initials';
 import { NotificationBell } from './NotificationBell';
 
 /** Công cụ chung ở thanh trên mọi trang: chuông thông báo + avatar mở menu tài khoản. */
@@ -38,7 +38,9 @@ export function HeaderTools() {
           aria-label={`Tài khoản: ${user?.full_name ?? ''}`}
           loading={loggingOut}
           icon={
-            loggingOut ? undefined : <span className="dm-avatar">{initials(user?.full_name)}</span>
+            loggingOut ? undefined : (
+              <span className="dm-avatar dm-avatar--brand">{initials(user?.full_name)}</span>
+            )
           }
         />
       </Dropdown>

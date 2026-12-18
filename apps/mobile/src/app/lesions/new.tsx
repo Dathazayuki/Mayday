@@ -31,6 +31,7 @@ import { createEpisode, fetchEpisode, updateEpisode } from '@/lib/lesions-api';
 import { fetchHistory } from '@/lib/medical-records-api';
 import { recordDateLabel } from '@/lib/record-dates';
 import { useLoader } from '@/lib/use-loader';
+import { colors } from '@/theme';
 
 /** Bệnh án đang hoạt động để chọn, kèm nhãn có mã và ngày. */
 interface RecordChoice {
@@ -173,7 +174,7 @@ function EpisodeFormLoader({ id }: { id: string | undefined }) {
       ) : error ? (
         <LoadError message={error} onRetry={() => void reload()} />
       ) : (
-        <ActivityIndicator size="large" />
+        <ActivityIndicator size="large" color={colors.primary} />
       )}
     </FormScreen>
   );

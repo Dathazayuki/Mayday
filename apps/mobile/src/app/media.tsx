@@ -16,6 +16,8 @@ import { LoadError } from '@/components/load-error';
 import { ImageGrid, type GridImage } from '@/components/media/image-grid';
 import { deleteAttachment, fetchMyAttachments } from '@/lib/media-api';
 import { useLoader } from '@/lib/use-loader';
+import { EmptyNote } from '@/components/empty-note';
+import { colors } from '@/theme';
 
 /** 2003 với HTTP 409: ảnh còn được dùng cho ảnh tổn thương da (FK RESTRICT). */
 const IN_USE_MESSAGE = 'Ảnh đang được dùng cho ảnh tổn thương da. Hãy xoá ảnh tổn thương trước.';
@@ -68,9 +70,12 @@ function MediaLibrary() {
         {error && <LoadError message={error} onRetry={() => void reload()} />}
         {deleteError && <Banner tone="error" message={deleteError} />}
         {!data ? (
-          !error && <ActivityIndicator size="large" />
+          !error && <ActivityIndicator size="large" color={colors.primary} />
         ) : images.length === 0 ? (
-          <Text style={styles.empty}>Kho ảnh của bạn đang trống.</Text>
+          <EmptyNote
+            message="Kho ảnh của bạn đang trống."
+            icon={{ ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' }}
+          />
         ) : (
           <ImageGrid images={images} onRemove={confirmDelete} disabled={deleting} />
         )}
@@ -88,7 +93,6 @@ export default function MediaScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f5ff' },
+  container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 24, gap: 16 },
-  empty: { fontSize: 18, color: '#595959', textAlign: 'center', paddingVertical: 24 },
 });

@@ -11,6 +11,7 @@ import {
 import { StyleSheet, Text, View } from 'react-native';
 import { AuthorizedImage } from '@/components/media/authorized-image';
 import { PrimaryButton } from '@/components/primary-button';
+import { colors } from '@/theme';
 
 interface PhotoGroupProps {
   photos: readonly LesionPhotoListItem[];
@@ -79,8 +80,8 @@ export function PhotoGroup({ photos, canEdit, busy, onEdit, onDelete }: PhotoGro
 const styles = StyleSheet.create({
   groups: { gap: 16 },
   group: { gap: 8 },
-  milestone: { fontSize: 18, fontWeight: '700', color: '#1d39c4' },
+  milestone: { fontSize: 18, fontWeight: '700', color: colors.primary },
   photo: { gap: 6 },
   image: { width: '100%', aspectRatio: 1, borderRadius: 12, overflow: 'hidden' },
-  detail: { fontSize: 18, color: '#595959' },
+  detail: { fontSize: 18, color: colors.ink2 },
 });

@@ -1,5 +1,6 @@
 import { formatDisplayLesionDateTime, parseContextTags } from '@drmayday/shared';
 import { Pressable, StyleSheet, Text } from 'react-native';
+import { colors, radius, shadows } from '@/theme';
 
 interface EpisodeCardProps {
   name: string;
@@ -40,11 +41,10 @@ const styles = StyleSheet.create({
     minHeight: 56,
     gap: 6,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   name: { fontSize: 18, fontWeight: '700' },
-  detail: { fontSize: 18, color: '#595959' },
+  detail: { fontSize: 18, color: colors.ink2 },
 });

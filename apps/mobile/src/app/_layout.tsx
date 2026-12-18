@@ -1,12 +1,23 @@
 import { Stack } from 'expo-router';
 import { AuthProvider } from '@/auth/auth-context';
+import { colors } from '@/theme';
 
 const formScreenOptions = { headerShown: true, headerBackButtonDisplayMode: 'minimal' } as const;
+
+/** Thanh tiêu đề trắng không viền, nút quay lại màu thương hiệu, nền màn là `bg`. */
+const stackScreenOptions = {
+  headerShown: false,
+  headerStyle: { backgroundColor: colors.surface },
+  headerTintColor: colors.primary,
+  headerTitleStyle: { color: colors.ink, fontWeight: '700' },
+  headerShadowVisible: false,
+  contentStyle: { backgroundColor: colors.bg },
+} as const;
 
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={stackScreenOptions}>
         <Stack.Screen name="signup" options={{ ...formScreenOptions, title: 'Đăng ký' }} />
         <Stack.Screen
           name="forgot-password"

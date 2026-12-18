@@ -1,8 +1,16 @@
-import { EllipsisOutlined } from '@ant-design/icons';
+import {
+  CalendarOutlined,
+  ClockCircleOutlined,
+  EllipsisOutlined,
+  ScheduleOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
 import { MEDICAL_RECORD_ACTION_LABELS, type MedicalRecordListItem } from '@drmayday/shared';
 import { Button, Dropdown, Spin, type MenuProps } from 'antd';
+import type { ReactNode } from 'react';
 import type { TransitionKind } from '../../../clinical/board-rules';
 import { RecordTypeBadge } from '../../../clinical/record-type';
+import { PersonCell } from '../../../components/PersonCell';
 import { firstVisitText, formatDate, formatShortDateTime } from '../../../lib/format-date';
 
 /** Thao tác từ thẻ: mở màn chi tiết, thêm phiên khám (mở chi tiết), hoặc một chuyển trạng thái. */
@@ -10,6 +18,16 @@ export type RecordCardAction = 'open' | 'add_visit' | TransitionKind;
 
 /** Nút chính hiện ngay trên thẻ khi có trong `allowed_actions` (spec B, mục 8.6). */
 const PRIMARY_ACTIONS = ['accept', 'complete'] as const;
+
+/** Một dòng thông tin ở chân thẻ: icon nhỏ + chữ. */
+function MetaLine({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <div className="dm-card__line">
+      {icon}
+      {children}
+    </div>
+  );
+}
 
 /** Chân thẻ theo trạng thái (spec B, mục 8.6). */
 function CardFooter({ record }: { record: MedicalRecordListItem }) {
@@ -19,21 +37,27 @@ function CardFooter({ record }: { record: MedicalRecordListItem }) {
       // CSDL không lưu ai tạo hồ sơ nên thẻ không ghi "tự khai" (D-B9).
       return (
         <div className="dm-card__meta">
-          {firstVisitText(record.first_visit_at, (iso) => `Đến khám ${formatShortDateTime(iso)}`)}
+          <MetaLine icon={<ClockCircleOutlined />}>
+            {firstVisitText(record.first_visit_at, (iso) => `Đến khám ${formatShortDateTime(iso)}`)}
+          </MetaLine>
         </div>
       );
     case 'in_progress':
     case 'completed':
       return (
         <div className="dm-card__meta">
-          {record.assigned_doctor_name && <div>{record.assigned_doctor_name}</div>}
+          {record.assigned_doctor_name && (
+            <MetaLine icon={<UserOutlined />}>{record.assigned_doctor_name}</MetaLine>
+          )}
           {record.last_visit_date && (
-            <div>
+            <MetaLine icon={<CalendarOutlined />}>
               Lần {record.visit_count} · {formatDate(record.last_visit_date)}
-            </div>
+            </MetaLine>
           )}
           {record.next_appointment_date && (
-            <div>Hẹn {formatDate(record.next_appointment_date)}</div>
+            <MetaLine icon={<ScheduleOutlined />}>
+              Hẹn {formatDate(record.next_appointment_date)}
+            </MetaLine>
           )}
         </div>
       );
@@ -42,16 +66,18 @@ function CardFooter({ record }: { record: MedicalRecordListItem }) {
   }
 }
 
-/** Nội dung thẻ: mã + loại, họ tên, SĐT, chân theo trạng thái. Dùng chung với Tổng quan (thẻ rút gọn). */
+/** Nội dung thẻ: mã + loại, bệnh nhân (avatar, SĐT), chân theo trạng thái. Dùng chung với Tổng quan (thẻ rút gọn). */
 export function RecordCardSummary({ record }: { record: MedicalRecordListItem }) {
   return (
     <>
       <div className="dm-card__head">
-        <span className="num">#{record.medical_record_id}</span>
+        <span className="num dm-code">#{record.medical_record_id}</span>
         <RecordTypeBadge type={record.record_type} />
       </div>
-      <div className="dm-card__name">{record.patient_name}</div>
-      <div className="dm-card__meta num">{record.patient_phone}</div>
+      <PersonCell
+        name={record.patient_name}
+        sub={<span className="num">{record.patient_phone}</span>}
+      />
       <CardFooter record={record} />
     </>
   );

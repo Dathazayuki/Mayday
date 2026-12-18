@@ -3,6 +3,7 @@ import { Button, Select } from 'antd';
 import { useState } from 'react';
 import { EntityTable } from '../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../components/crud/QueryErrorAlert';
+import { PersonCell } from '../../components/PersonCell';
 import { usePageClamp } from '../../components/crud/use-page-clamp';
 import { RowActions } from '../../admin/RowActions';
 import { roleLabel, useRoles } from '../../admin/rbac-api';
@@ -52,6 +53,7 @@ export function UsersPage() {
   return (
     <Page
       title="Người dùng"
+      subtitle="Tài khoản nhân viên y tế và bệnh nhân"
       actions={
         <>
           <Button type="primary" onClick={userModal.openCreate}>
@@ -92,8 +94,16 @@ export function UsersPage() {
             },
           }}
           columns={[
-            { title: 'Họ và tên', dataIndex: 'full_name' },
-            { title: 'Số điện thoại', dataIndex: 'phone' },
+            {
+              title: 'Họ và tên',
+              dataIndex: 'full_name',
+              render: (name: string) => <PersonCell name={name} />,
+            },
+            {
+              title: 'Số điện thoại',
+              dataIndex: 'phone',
+              render: (phone: string) => <span className="num">{phone}</span>,
+            },
             {
               title: 'Vai trò',
               dataIndex: 'role_id',

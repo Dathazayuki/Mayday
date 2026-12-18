@@ -9,6 +9,8 @@ import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
 import { fetchMyEpisodes } from '@/lib/lesions-api';
 import { useLoader } from '@/lib/use-loader';
+import { EmptyNote } from '@/components/empty-note';
+import { colors } from '@/theme';
 
 type LesionsData = { kind: 'no-record' } | { kind: 'episodes'; items: LesionEpisodeListItem[] };
 
@@ -35,7 +37,7 @@ function LesionsContent() {
         <Text style={styles.title}>Theo dõi tổn thương da</Text>
         {error && <LoadError message={error} onRetry={() => void reload()} />}
         {!data ? (
-          !error && <ActivityIndicator size="large" />
+          !error && <ActivityIndicator size="large" color={colors.primary} />
         ) : data.kind === 'no-record' ? (
           <>
             <Banner
@@ -51,7 +53,10 @@ function LesionsContent() {
               onPress={() => router.push('/lesions/new')}
             />
             {data.items.length === 0 && (
-              <Text style={styles.empty}>Bạn chưa ghi nhận đợt tổn thương nào.</Text>
+              <EmptyNote
+                message="Bạn chưa ghi nhận đợt tổn thương nào."
+                icon={{ ios: 'bandage', android: 'healing', web: 'healing' }}
+              />
             )}
             {data.items.map((episode) => (
               <EpisodeCard
@@ -81,8 +86,7 @@ export default function LesionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f5ff' },
+  container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 24, gap: 16 },
-  title: { fontSize: 26, fontWeight: '700' },
-  empty: { fontSize: 18, color: '#595959', textAlign: 'center', paddingVertical: 24 },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink },
 });

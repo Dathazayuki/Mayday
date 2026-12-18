@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Banner } from '@/components/banner';
 import { PrimaryButton } from '@/components/primary-button';
 import { formatDisplayDateTime } from '@/lib/local-date';
+import { colors, radius, shadows } from '@/theme';
 
 interface LabResultsSectionProps {
   /** null khi đang tải hoặc tải lỗi. */
@@ -16,7 +17,7 @@ export function LabResultsSection({ requests, error, onRetry }: LabResultsSectio
   return (
     <View style={styles.section}>
       <Text style={styles.title}>Kết quả xét nghiệm</Text>
-      {!requests && !error && <ActivityIndicator size="large" />}
+      {!requests && !error && <ActivityIndicator size="large" color={colors.primary} />}
       {error && (
         <>
           <Banner tone="error" message={error} />
@@ -51,18 +52,17 @@ export function LabResultsSection({ requests, error, onRetry }: LabResultsSectio
 const styles = StyleSheet.create({
   section: { gap: 12 },
   title: { fontSize: 20, fontWeight: '700' },
-  empty: { fontSize: 18, color: '#595959' },
+  empty: { fontSize: 18, color: colors.ink2 },
   request: {
     gap: 6,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
-  status: { fontSize: 18, fontWeight: '700', color: '#1d39c4' },
-  detail: { fontSize: 18, color: '#595959' },
-  item: { gap: 2, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f0f0f0' },
+  status: { fontSize: 18, fontWeight: '700', color: colors.primary },
+  detail: { fontSize: 18, color: colors.ink2 },
+  item: { gap: 2, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.line2 },
   testName: { fontSize: 18, fontWeight: '700' },
   result: { fontSize: 18 },
 });

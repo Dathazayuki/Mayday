@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Banner } from '@/components/banner';
 import { PrimaryButton } from '@/components/primary-button';
 import { formatDisplayDate } from '@/lib/local-date';
+import { colors, radius, shadows } from '@/theme';
 
 interface VisitListProps {
   /** null khi đang tải hoặc tải lỗi. */
@@ -20,7 +21,7 @@ export function VisitList({ visits, error, onRetry }: VisitListProps) {
   return (
     <View style={styles.section}>
       <Text style={styles.title}>Các lần khám</Text>
-      {!visits && !error && <ActivityIndicator size="large" />}
+      {!visits && !error && <ActivityIndicator size="large" color={colors.primary} />}
       {error && (
         <>
           <Banner tone="error" message={error} />
@@ -53,15 +54,14 @@ export function VisitList({ visits, error, onRetry }: VisitListProps) {
 const styles = StyleSheet.create({
   section: { gap: 12 },
   title: { fontSize: 20, fontWeight: '700' },
-  empty: { fontSize: 18, color: '#595959' },
+  empty: { fontSize: 18, color: colors.ink2 },
   visit: {
     gap: 6,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   visitTitle: { fontSize: 18, fontWeight: '700' },
-  detail: { fontSize: 18, color: '#595959' },
+  detail: { fontSize: 18, color: colors.ink2 },
 });

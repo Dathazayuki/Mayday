@@ -5,6 +5,7 @@ import { LoadError } from '@/components/load-error';
 import { fetchRecordEpisodes } from '@/lib/lesions-api';
 import { useLoader } from '@/lib/use-loader';
 import { EpisodeCard } from './episode-card';
+import { colors } from '@/theme';
 
 /** Mục chỉ đọc "Tổn thương da" của bệnh án; chạm vào một đợt để mở chi tiết (kể cả bệnh án đã đóng). */
 export function RecordLesionsSection({ medicalRecordId }: { medicalRecordId: string }) {
@@ -16,7 +17,7 @@ export function RecordLesionsSection({ medicalRecordId }: { medicalRecordId: str
     <View style={styles.section}>
       <Text style={styles.title}>Tổn thương da</Text>
       {error && <LoadError message={error} onRetry={() => void reload()} />}
-      {!data && !error && <ActivityIndicator size="large" />}
+      {!data && !error && <ActivityIndicator size="large" color={colors.primary} />}
       {!error && data && data.length === 0 && (
         <Text style={styles.empty}>Chưa có đợt tổn thương nào.</Text>
       )}
@@ -37,5 +38,5 @@ export function RecordLesionsSection({ medicalRecordId }: { medicalRecordId: str
 const styles = StyleSheet.create({
   section: { gap: 12 },
   title: { fontSize: 20, fontWeight: '700' },
-  empty: { fontSize: 18, color: '#595959' },
+  empty: { fontSize: 18, color: colors.ink2 },
 });

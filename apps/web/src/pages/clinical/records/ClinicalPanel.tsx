@@ -19,6 +19,7 @@ import { ClinicalForm } from './ClinicalForm';
  */
 export function ClinicalPanel<T extends object>({
   title,
+  icon,
   note,
   formName,
   blocks,
@@ -27,6 +28,8 @@ export function ClinicalPanel<T extends object>({
   onSave,
 }: {
   title: string;
+  /** Icon đứng trước tiêu đề panel. */
+  icon?: ReactNode;
   note?: ReactNode;
   formName: string;
   blocks: readonly ClinicalBlock[];
@@ -41,6 +44,7 @@ export function ClinicalPanel<T extends object>({
       role="region"
       aria-label={title}
       title={title}
+      icon={icon}
       extra={
         editable && editBlocks === null ? (
           <Button size="small" aria-label={`Sửa ${title}`} onClick={() => setEditBlocks(blocks)}>

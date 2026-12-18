@@ -24,6 +24,14 @@ export function dailyScore(iss7: string | number, hss7: string | number): number
   return Number(iss7) + Number(hss7);
 }
 
+/** Tông màu (Web và Mobile dùng chung) của nhãn mức độ tuần do `uas7SeverityLabel`/API trả. */
+export const UAS7_SEVERITY_TONES: Readonly<Record<string, 'green' | 'amber' | 'red'>> = {
+  'Không có': 'green',
+  Nhẹ: 'green',
+  'Trung bình': 'amber',
+  Nặng: 'red',
+};
+
 /** Nhãn mức độ theo tổng điểm tuần (ngưỡng tạm theo MT-76). */
 export function uas7SeverityLabel(weekScore: number): string {
   if (!Number.isInteger(weekScore) || weekScore < 0 || weekScore > UAS7_WEEK_MAX) {

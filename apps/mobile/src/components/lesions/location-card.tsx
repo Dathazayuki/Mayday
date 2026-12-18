@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '@/components/primary-button';
 import { ContextSummary } from './context-summary';
 import { PhotoGroup } from './photo-group';
+import { colors, radius, shadows } from '@/theme';
 
 interface LocationCardProps {
   location: LesionLocationData;
@@ -59,11 +60,10 @@ const styles = StyleSheet.create({
   card: {
     gap: 12,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
   bodyPart: { fontSize: 20, fontWeight: '700' },
-  empty: { fontSize: 18, color: '#595959' },
+  empty: { fontSize: 18, color: colors.ink2 },
 });

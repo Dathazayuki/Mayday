@@ -31,6 +31,7 @@ import type { PickedImage } from '@/lib/image-picker';
 import { createPhoto, deletePhoto, fetchPhotos, updatePhoto } from '@/lib/lesions-api';
 import { uploadImage } from '@/lib/media-api';
 import { useLoader } from '@/lib/use-loader';
+import { colors } from '@/theme';
 
 interface PhotoFormProps {
   episodeId: string;
@@ -217,7 +218,7 @@ function PhotoFormLoader({ episodeId, locationId, medicalRecordId, id }: PhotoPa
       ) : error ? (
         <LoadError message={error} onRetry={() => void reload()} />
       ) : (
-        <ActivityIndicator size="large" />
+        <ActivityIndicator size="large" color={colors.primary} />
       )}
     </FormScreen>
   );
@@ -240,6 +241,6 @@ export default function LesionPhotoScreen() {
 
 const styles = StyleSheet.create({
   preview: { width: '100%', aspectRatio: 1, borderRadius: 12, overflow: 'hidden' },
-  error: { fontSize: 18, color: '#cf1322' },
+  error: { fontSize: 18, color: colors.red },
   scores: { gap: 12 },
 });

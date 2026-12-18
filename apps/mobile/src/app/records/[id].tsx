@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { AuthGate } from '@/components/auth-gate';
 import { Banner } from '@/components/banner';
+import { Card } from '@/components/card';
 import { FormScreen } from '@/components/form-screen';
 import { LoadError } from '@/components/load-error';
 import { PrimaryButton } from '@/components/primary-button';
@@ -13,6 +14,7 @@ import { VisitList } from '@/components/records/visit-list';
 import { cancelMedicalRecord, fetchMedicalRecord, fetchVisits } from '@/lib/medical-records-api';
 import { recordDateLabel } from '@/lib/record-dates';
 import { useLoader } from '@/lib/use-loader';
+import { colors, radius, shadows } from '@/theme';
 
 /**
  * Chi tiết bệnh án của bệnh nhân (spec B, mục 9.1): trạng thái, loại, mốc khám, bác sĩ phụ trách; "Thông
@@ -36,7 +38,7 @@ function RecordDetailView({ id }: { id: string }) {
         {error ? (
           <LoadError message={error} onRetry={() => void reload()} />
         ) : (
-          <ActivityIndicator size="large" />
+          <ActivityIndicator size="large" color={colors.primary} />
         )}
       </FormScreen>
     );
@@ -70,15 +72,18 @@ function RecordDetailView({ id }: { id: string }) {
   const canEdit = record.allowed_actions.includes('edit');
   return (
     <FormScreen>
-      <View style={styles.header}>
-        <RecordStatusBadge status={record.status} />
-        <Text style={styles.line}>{RECORD_TYPE_LABELS[record.record_type]}</Text>
+      <Card style={styles.header}>
+        <View style={styles.headerTop}>
+          <Text style={styles.code}>Bệnh án #{record.medical_record_id}</Text>
+          <RecordStatusBadge status={record.status} />
+        </View>
+        <Text style={styles.type}>{RECORD_TYPE_LABELS[record.record_type]}</Text>
         {dateLabel ? <Text style={styles.line}>{dateLabel}</Text> : null}
         {record.assigned_doctor_name ? (
           <Text style={styles.line}>Bác sĩ phụ trách: {record.assigned_doctor_name}</Text>
         ) : null}
-        {accepted ? <Text style={styles.line}>Bác sĩ đã tiếp nhận, thông tin chỉ xem</Text> : null}
-      </View>
+        {accepted ? <Text style={styles.note}>Bác sĩ đã tiếp nhận, thông tin chỉ xem</Text> : null}
+      </Card>
       {actionError && <Banner tone="error" message={actionError} />}
       <SelfReportSummary
         record={record}
@@ -117,16 +122,33 @@ export default function RecordDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: 8, alignItems: 'flex-start' },
-  line: { fontSize: 18, color: '#595959' },
+  header: { gap: 6 },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  code: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  type: { fontSize: 18, fontWeight: '600', color: colors.primary },
+  line: { fontSize: 18, color: colors.ink2 },
+  note: {
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.line2,
+    fontSize: 16,
+    color: colors.ink3,
+  },
   instructions: {
     gap: 8,
     padding: 16,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#2f54eb',
-    backgroundColor: '#fff',
+    borderRadius: radius.md,
+    borderLeftWidth: 5,
+    borderLeftColor: colors.primary,
+    backgroundColor: colors.surface,
+    ...shadows.card,
   },
-  instructionsTitle: { fontSize: 20, fontWeight: '700', color: '#1d39c4' },
-  instructionsText: { fontSize: 18, lineHeight: 26 },
+  instructionsTitle: { fontSize: 20, fontWeight: '700', color: colors.primary },
+  instructionsText: { fontSize: 18, lineHeight: 26, color: colors.ink },
 });

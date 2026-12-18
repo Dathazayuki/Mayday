@@ -1,3 +1,4 @@
+import { FileSearchOutlined, IdcardOutlined } from '@ant-design/icons';
 import {
   RECORD_TYPE_LABELS,
   type MedicalRecordData,
@@ -30,6 +31,7 @@ export function CaseFieldsPanel({
     <>
       <ClinicalPanel
         title="Hồ sơ"
+        icon={<IdcardOutlined />}
         formName="record-core"
         blocks={core}
         editable={editable}
@@ -38,6 +40,7 @@ export function CaseFieldsPanel({
       />
       <ClinicalPanel
         title={`Bệnh án ${RECORD_TYPE_LABELS[record.record_type].toLowerCase()}`}
+        icon={<FileSearchOutlined />}
         formName={`record-${record.record_type === 'CAP' ? 'acute' : 'chronic'}`}
         blocks={typed}
         editable={editable}

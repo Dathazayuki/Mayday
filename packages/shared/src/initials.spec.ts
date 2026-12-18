@@ -1,4 +1,5 @@
-import { initials } from './initials';
+import { describe, expect, it } from 'vitest';
+import { initials } from './initials.js';
 
 describe('initials', () => {
   it.each([

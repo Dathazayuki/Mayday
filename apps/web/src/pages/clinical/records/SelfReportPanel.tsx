@@ -1,3 +1,4 @@
+import { FormOutlined } from '@ant-design/icons';
 import type { MedicalRecordData } from '@drmayday/shared';
 import { useUpdateMedicalRecord } from '../../../clinical/medical-records-api';
 import { recordChanges, selfReportBlock } from '../../../clinical/record-blocks';
@@ -13,6 +14,7 @@ export function SelfReportPanel({ record }: { record: MedicalRecordData }) {
   return (
     <ClinicalPanel
       title="Bệnh nhân tự khai"
+      icon={<FormOutlined />}
       note="Bệnh nhân sửa được tới khi tiếp nhận"
       formName="record-self-report"
       blocks={blocks}

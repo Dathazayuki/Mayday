@@ -1,3 +1,4 @@
+import { PictureOutlined } from '@ant-design/icons';
 import {
   describeMedication,
   formatDisplayLesionDateTime,
@@ -151,7 +152,7 @@ function EpisodeItem({ episode }: { episode: RecordLesionEpisodeItem }) {
 export function LesionPanel({ medicalRecordId }: { medicalRecordId: number }) {
   const { data, error, isPending } = useRecordLesionEpisodes(medicalRecordId);
   return (
-    <Panel title="Tổn thương da">
+    <Panel title="Tổn thương da" icon={<PictureOutlined />}>
       <QueryErrorAlert error={error} />
       <ItemList
         loading={isPending}

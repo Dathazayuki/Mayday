@@ -1,5 +1,6 @@
 import { SYMPTOM_SCORE_MAX, SYMPTOM_SCORE_MIN } from '@drmayday/shared';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, radius } from '@/theme';
 
 interface ScoreStepperProps {
   label: string;
@@ -53,13 +54,13 @@ const styles = StyleSheet.create({
   step: {
     width: 56,
     height: 56,
-    borderWidth: 1,
-    borderColor: '#d9d9d9',
-    borderRadius: 12,
-    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepText: { fontSize: 26, fontWeight: '700', color: '#2f54eb' },
+  stepText: { fontSize: 26, fontWeight: '700', color: colors.primary },
   value: { flex: 1, fontSize: 18, textAlign: 'center' },
 });

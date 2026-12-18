@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { colors } from '@/theme';
 
 /** Khung màn hình dạng biểu mẫu: cuộn được, tránh bàn phím, chừa chỗ cho header của Stack. */
 export function FormScreen({ children }: { children: ReactNode }) {
@@ -19,7 +20,7 @@ export function FormScreen({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f0f5ff' },
+  safeArea: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   content: { padding: 24, gap: 16 },
 });

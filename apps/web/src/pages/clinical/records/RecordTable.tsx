@@ -9,7 +9,7 @@ import {
   type MedicalRecordStatusCounts,
   type RecordType,
 } from '@drmayday/shared';
-import { Space, Tabs } from 'antd';
+import { Tabs } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useMedicalRecords, useStatusCounts } from '../../../clinical/medical-records-api';
@@ -18,6 +18,7 @@ import { MedicalRecordStatusTag } from '../../../clinical/status';
 import { EntityTable } from '../../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
 import { usePageClamp } from '../../../components/crud/use-page-clamp';
+import { PersonCell } from '../../../components/PersonCell';
 import { EMPTY_VALUE, firstVisitText, formatDate } from '../../../lib/format-date';
 
 /** Khoá tab "Tất cả" (không lọc trạng thái). */
@@ -112,16 +113,16 @@ export function RecordTable({
           {
             title: 'Mã',
             dataIndex: 'medical_record_id',
-            render: (value: number) => <span className="num">#{value}</span>,
+            render: (value: number) => <span className="num dm-code">#{value}</span>,
           },
           {
             title: 'Bệnh nhân',
             key: 'patient',
             render: (_: unknown, row: MedicalRecordListItem) => (
-              <Space orientation="vertical" size={0}>
-                <span>{row.patient_name}</span>
-                <span className="num">{row.patient_phone}</span>
-              </Space>
+              <PersonCell
+                name={row.patient_name}
+                sub={<span className="num">{row.patient_phone}</span>}
+              />
             ),
           },
           {

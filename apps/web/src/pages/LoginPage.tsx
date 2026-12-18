@@ -1,10 +1,11 @@
 import { describeError, isValidVietnamPhone, type LoginRequest } from '@drmayday/shared';
+import { LockOutlined, PhoneOutlined } from '@ant-design/icons';
 import { Alert, Button, Form, Input, Space } from 'antd';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { LOGIN_NOTICES, SIGNUP_NOTICE, type LoginLocationState } from '../auth/login-state';
 import { useAuth } from '../auth/useAuth';
-import { Panel } from '../layout/Panel';
+import { AuthLayout } from '../layout/AuthLayout';
 
 export function LoginPage() {
   const { login, isAuthenticated, clearSession } = useAuth();
@@ -42,61 +43,65 @@ export function LoginPage() {
   }
 
   return (
-    <div className="dm-login">
-      <Panel className="dm-login__card">
-        <div className="dm-brand">
-          Dr<span>MayDay</span>
-        </div>
-        <p className="dm-login__sub">Hệ thống quản lý khám bệnh &amp; theo dõi mề đay</p>
-        {notice && !error && (
-          <Alert
-            type="success"
-            showIcon
-            title={LOGIN_NOTICES[notice]}
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
-        <Form<LoginRequest>
-          layout="vertical"
-          initialValues={{ phone: loginState?.phone }}
-          onFinish={handleFinish}
-          requiredMark={false}
-          size="large"
-        >
-          <Form.Item
-            label="Số điện thoại"
-            name="phone"
-            rules={[
-              { required: true, message: 'Vui lòng nhập số điện thoại' },
-              {
-                validator: (_, value: string | undefined) =>
-                  !value || isValidVietnamPhone(value)
-                    ? Promise.resolve()
-                    : Promise.reject(
-                        new Error('Số điện thoại không đúng định dạng (VD: 0912345678)'),
-                      ),
-              },
-            ]}
-          >
-            <Input inputMode="tel" autoComplete="username" placeholder="0912345678" />
-          </Form.Item>
-          <Form.Item
-            label="Mật khẩu"
-            name="password"
-            rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
-          >
-            <Input.Password autoComplete="current-password" />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={submitting}>
-            Đăng nhập
-          </Button>
-        </Form>
-        <Space wrap style={{ marginTop: 16, justifyContent: 'center', width: '100%' }}>
+    <AuthLayout
+      title="Đăng nhập"
+      subtitle="Chào mừng trở lại! Đăng nhập bằng số điện thoại để tiếp tục."
+      footer={
+        <Space wrap style={{ justifyContent: 'center', width: '100%' }}>
           <Link to="/forgot-password">Quên mật khẩu?</Link>
           <Link to="/signup">Đăng ký tài khoản bệnh nhân</Link>
         </Space>
-      </Panel>
-    </div>
+      }
+    >
+      {notice && !error && (
+        <Alert
+          className="dm-auth__alert"
+          type="success"
+          showIcon
+          title={LOGIN_NOTICES[notice]}
+        />
+      )}
+      {error && <Alert className="dm-auth__alert" type="error" showIcon title={error} />}
+      <Form<LoginRequest>
+        layout="vertical"
+        initialValues={{ phone: loginState?.phone }}
+        onFinish={handleFinish}
+        requiredMark={false}
+        size="large"
+      >
+        <Form.Item
+          label="Số điện thoại"
+          name="phone"
+          rules={[
+            { required: true, message: 'Vui lòng nhập số điện thoại' },
+            {
+              validator: (_, value: string | undefined) =>
+                !value || isValidVietnamPhone(value)
+                  ? Promise.resolve()
+                  : Promise.reject(
+                      new Error('Số điện thoại không đúng định dạng (VD: 0912345678)'),
+                    ),
+            },
+          ]}
+        >
+          <Input
+            prefix={<PhoneOutlined />}
+            inputMode="tel"
+            autoComplete="username"
+            placeholder="0912345678"
+          />
+        </Form.Item>
+        <Form.Item
+          label="Mật khẩu"
+          name="password"
+          rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
+        >
+          <Input.Password prefix={<LockOutlined />} autoComplete="current-password" />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" block loading={submitting}>
+          Đăng nhập
+        </Button>
+      </Form>
+    </AuthLayout>
   );
 }

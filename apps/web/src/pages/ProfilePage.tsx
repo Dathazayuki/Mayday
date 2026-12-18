@@ -2,10 +2,12 @@ import {
   FIELD_LIMITS,
   GENDER_OPTIONS,
   describeError,
+  initials,
   isPatientProfile,
   type PatientProfileData,
   type ProfileData,
 } from '@drmayday/shared';
+import { UserOutlined } from '@ant-design/icons';
 import { Alert, Button, Form, Input, Select, Skeleton, Typography } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -99,10 +101,22 @@ export function ProfilePage() {
   return (
     <Page
       title="Hồ sơ cá nhân"
+      subtitle="Thông tin tài khoản của bạn"
       actions={data && isPatientProfile(data) ? <Link to="/media">Kho ảnh</Link> : undefined}
     >
-      <Panel style={{ maxWidth: 640 }}>
+      <Panel title="Thông tin cá nhân" icon={<UserOutlined />} style={{ maxWidth: 640 }}>
         {isPending && <Skeleton active />}
+        {data && (
+          <div className="dm-profile-head">
+            <span className="dm-avatar dm-avatar--brand dm-avatar--lg" aria-hidden="true">
+              {initials(data.full_name)}
+            </span>
+            <span className="dm-profile-head__text">
+              <span className="dm-profile-head__name">{data.full_name}</span>
+              <span className="dm-profile-head__sub num">{data.phone}</span>
+            </span>
+          </div>
+        )}
         {error && <Alert type="error" showIcon title={describeError(error)} />}
         {data && <ProfileForm profile={data} />}
       </Panel>

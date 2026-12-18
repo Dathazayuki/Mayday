@@ -1,17 +1,28 @@
+import { LineChartOutlined } from '@ant-design/icons';
 import {
   dailyScore,
   describeError,
+  isoDateRange,
+  isValidIsoDate,
+  UAS7_DAILY_MAX,
   UAS7_FIELD_LABELS,
+  UAS7_SEVERITY_TONES,
   UAS7_WEEK_DAYS,
   UAS7_WEEK_MAX,
   type Uas7ScoreData,
+  type Uas7WeekData,
 } from '@drmayday/shared';
-import { Button, Descriptions, Table } from 'antd';
+import { Button, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { usePatientUas7History, useUas7Week } from '../../clinical/uas7-api';
+import { DailyBars } from '../../components/charts/DailyBars';
 import { QueryErrorAlert } from '../../components/crud/QueryErrorAlert';
 import { Panel } from '../../layout/Panel';
 import { formatDate } from '../../lib/format-date';
+import { StatusBadge } from '../../theme/StatusBadge';
+
+/** Tổng ngày tính từ hai điểm thành phần (API có bản trả `total_score` thay cho `daily_score`). */
+const dayTotal = (score: Uas7ScoreData) => dailyScore(score.iss7, score.hss7);
 
 const COLUMNS: ColumnsType<Uas7ScoreData> = [
   { title: 'Ngày', dataIndex: 'score_date', render: (date: string) => formatDate(date) },
@@ -27,12 +38,74 @@ const COLUMNS: ColumnsType<Uas7ScoreData> = [
   },
   {
     title: 'Tổng ngày',
-    render: (_, score) => <span className="num">{dailyScore(score.iss7, score.hss7)}</span>,
+    key: 'daily_score',
+    render: (_: unknown, score: Uas7ScoreData) => (
+      <span className="num dm-strong">{dayTotal(score)}</span>
+    ),
   },
-  { title: 'Ghi chú', dataIndex: 'note', render: (note: string | null) => note ?? '' },
+  {
+    title: 'Ghi chú',
+    dataIndex: 'note',
+    render: (note: string | null) => note ?? <span className="dm-muted">—</span>,
+  },
 ];
 
-/** Điểm UAS7 của bệnh nhân: tổng 7 ngày gần nhất và lịch sử chấm điểm từng ngày. */
+/** Tóm tắt tuần (điểm x/42, mức độ, số ngày đã chấm, kỳ tính) + biểu đồ tổng điểm từng ngày của kỳ. */
+function WeekOverview({ week, scores }: { week: Uas7WeekData; scores: Uas7ScoreData[] }) {
+  const byDate = new Map(scores.map((score) => [score.score_date, score]));
+  // Kỳ tính không phải ngày hợp lệ (dữ liệu lỗi) thì bỏ biểu đồ, vẫn hiện phần tóm tắt.
+  const period =
+    isValidIsoDate(week.start_date) && isValidIsoDate(week.end_date)
+      ? isoDateRange(week.start_date, week.end_date)
+      : [];
+  const bars = period.map((date) => {
+    const score = byDate.get(date);
+    const label = formatDate(date).slice(0, 5);
+    return {
+      key: date,
+      label,
+      value: score ? dayTotal(score) : null,
+      title: score
+        ? `${label}: ${UAS7_FIELD_LABELS.iss7} ${score.iss7}, ${UAS7_FIELD_LABELS.hss7} ${score.hss7}, tổng ${dayTotal(score)}/${UAS7_DAILY_MAX}`
+        : `${label}: chưa chấm điểm`,
+    };
+  });
+  return (
+    <div className="dm-uas7">
+      <div className="dm-uas7__summary">
+        <div className="dm-uas7__label">Tổng tuần</div>
+        <div className="dm-uas7__score num">
+          {week.week_score}/{UAS7_WEEK_MAX}
+        </div>
+        <StatusBadge tone={UAS7_SEVERITY_TONES[week.severity_label] ?? 'neutral'}>
+          {week.severity_label}
+        </StatusBadge>
+        <dl className="dm-uas7__facts">
+          <dt>Đã chấm</dt>
+          <dd>
+            <span className="num">
+              {week.completed_days}/{UAS7_WEEK_DAYS}
+            </span>{' '}
+            ngày
+          </dd>
+          <dt>Kỳ tính</dt>
+          <dd>
+            {formatDate(week.start_date)} → {formatDate(week.end_date)}
+          </dd>
+        </dl>
+      </div>
+      {bars.length > 0 && (
+        <DailyBars
+          bars={bars}
+          max={UAS7_DAILY_MAX}
+          ariaLabel={`Tổng điểm UAS7 từng ngày, thang 0 đến ${UAS7_DAILY_MAX}`}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Điểm UAS7 của bệnh nhân: tổng 7 ngày gần nhất (kèm biểu đồ) và lịch sử chấm điểm từng ngày. */
 export function Uas7Panel({
   patientId,
   patientView = false,
@@ -49,7 +122,10 @@ export function Uas7Panel({
       .map((error) => [describeError(error), error]),
   );
   return (
-    <Panel title={patientView ? 'Tổng điểm tuần và lịch sử UAS7' : 'Điểm UAS7'}>
+    <Panel
+      title={patientView ? 'Tổng điểm tuần và lịch sử UAS7' : 'Điểm UAS7'}
+      icon={<LineChartOutlined />}
+    >
       {[...errors].map(([message, error]) => (
         <QueryErrorAlert key={message} error={error} />
       ))}
@@ -58,25 +134,7 @@ export function Uas7Panel({
           Thử lại
         </Button>
       )}
-      {week.data && (
-        <Descriptions column={1} size="small" style={{ marginBottom: 16 }}>
-          <Descriptions.Item label="Tổng tuần">
-            <span className="num">
-              {week.data.week_score}/{UAS7_WEEK_MAX}
-            </span>
-          </Descriptions.Item>
-          <Descriptions.Item label="Mức độ">{week.data.severity_label}</Descriptions.Item>
-          <Descriptions.Item label="Đã chấm">
-            <span className="num">
-              {week.data.completed_days}/{UAS7_WEEK_DAYS}
-            </span>{' '}
-            ngày
-          </Descriptions.Item>
-          <Descriptions.Item label="Kỳ tính">
-            {formatDate(week.data.start_date)} → {formatDate(week.data.end_date)}
-          </Descriptions.Item>
-        </Descriptions>
-      )}
+      {week.data && <WeekOverview week={week.data} scores={history.data ?? []} />}
       <Table
         // Mỗi ngày tối đa một bản ghi (UNIQUE bệnh nhân + ngày) nên ngày là khoá hàng.
         rowKey="score_date"

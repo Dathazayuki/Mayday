@@ -12,6 +12,8 @@ import {
   fetchNotifications,
   markNotificationRead,
 } from '@/lib/notifications-api';
+import { EmptyNote } from '@/components/empty-note';
+import { colors } from '@/theme';
 
 function NotificationsList() {
   const router = useRouter();
@@ -131,7 +133,7 @@ function NotificationsList() {
         error ? (
           <PrimaryButton title="Thử lại" variant="secondary" onPress={() => void load(true)} />
         ) : (
-          <ActivityIndicator size="large" />
+          <ActivityIndicator size="large" color={colors.primary} />
         )
       ) : (
         <FlatList
@@ -142,7 +144,12 @@ function NotificationsList() {
           onEndReached={() => void handleEndReached()}
           onEndReachedThreshold={0.5}
           contentContainerStyle={styles.list}
-          ListEmptyComponent={<Text style={styles.empty}>Bạn chưa có thông báo nào</Text>}
+          ListEmptyComponent={
+            <EmptyNote
+              message="Bạn chưa có thông báo nào"
+              icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }}
+            />
+          }
           ListFooterComponent={
             moreError ? (
               <>
@@ -154,7 +161,7 @@ function NotificationsList() {
                 />
               </>
             ) : loadingMore ? (
-              <ActivityIndicator size="large" />
+              <ActivityIndicator size="large" color={colors.primary} />
             ) : undefined
           }
           renderItem={({ item }) => (
@@ -180,8 +187,7 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24, gap: 16, backgroundColor: '#f0f5ff' },
-  title: { fontSize: 26, fontWeight: '700' },
+  container: { flex: 1, padding: 24, gap: 16, backgroundColor: colors.bg },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink },
   list: { gap: 12, paddingBottom: 24 },
-  empty: { fontSize: 18, color: '#595959', textAlign: 'center', paddingVertical: 24 },
 });

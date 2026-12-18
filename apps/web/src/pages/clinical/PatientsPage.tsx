@@ -6,6 +6,7 @@ import {
   type PatientSearchItem,
   type PatientSearchQuery,
 } from '@drmayday/shared';
+import { SearchOutlined, UserAddOutlined } from '@ant-design/icons';
 import { Button, Form, Input, InputNumber, Select } from 'antd';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -14,6 +15,7 @@ import { EntityTable } from '../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../components/crud/QueryErrorAlert';
 import { usePageClamp } from '../../components/crud/use-page-clamp';
 import { useEntityModal } from '../../components/crud/use-entity-modal';
+import { PersonCell } from '../../components/PersonCell';
 import { Page } from '../../layout/Page';
 import { Panel, PanelToolbar } from '../../layout/Panel';
 import { AccountBadge } from './patients/AccountBadge';
@@ -43,7 +45,16 @@ export function PatientsPage() {
   return (
     <Page
       title="Bệnh nhân"
-      actions={<Button onClick={createModal.openCreate}>Thêm bệnh nhân</Button>}
+      subtitle="Tìm kiếm, thêm mới và xem hồ sơ bệnh nhân"
+      actions={
+        <Button
+          type="primary"
+          icon={<UserAddOutlined aria-hidden />}
+          onClick={createModal.openCreate}
+        >
+          Thêm bệnh nhân
+        </Button>
+      }
     >
       <QueryErrorAlert error={error} />
       <Panel flush>
@@ -63,7 +74,11 @@ export function PatientsPage() {
             }}
           >
             <Form.Item label="Từ khoá" name="keyword">
-              <Input placeholder="Họ tên hoặc số điện thoại" allowClear />
+              <Input
+                prefix={<SearchOutlined />}
+                placeholder="Họ tên hoặc số điện thoại"
+                allowClear
+              />
             </Form.Item>
             <Form.Item label="Giới tính" name="gender">
               <Select<Gender>
@@ -100,8 +115,16 @@ export function PatientsPage() {
             },
           }}
           columns={[
-            { title: 'Họ và tên', dataIndex: 'full_name' },
-            { title: 'Số điện thoại', dataIndex: 'phone' },
+            {
+              title: 'Họ và tên',
+              dataIndex: 'full_name',
+              render: (name: string) => <PersonCell name={name} />,
+            },
+            {
+              title: 'Số điện thoại',
+              dataIndex: 'phone',
+              render: (phone: string) => <span className="num">{phone}</span>,
+            },
             {
               title: 'Giới tính',
               dataIndex: 'gender',

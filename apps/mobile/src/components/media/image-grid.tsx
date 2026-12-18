@@ -4,6 +4,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '@/components/primary-button';
 import { AuthorizedImage } from './authorized-image';
+import { colors } from '@/theme';
 
 export interface GridImage {
   id: string;
@@ -83,8 +84,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   cell: { width: '47%', flexGrow: 1, gap: 8 },
   thumb: { width: '100%', aspectRatio: 1, borderRadius: 12, overflow: 'hidden' },
-  caption: { fontSize: 18, color: '#595959' },
-  modal: { flex: 1, padding: 16, gap: 16, backgroundColor: '#000' },
+  caption: { fontSize: 18, color: colors.ink2 },
+  modal: { flex: 1, padding: 16, gap: 16, backgroundColor: colors.ink },
   modalImage: { flex: 1 },
   large: { flex: 1, width: '100%' },
 });

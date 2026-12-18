@@ -38,6 +38,7 @@ export function MedicalRecordsPage() {
   return (
     <Page
       title="Bệnh án"
+      subtitle="Theo dõi bệnh án theo trạng thái, kéo thẻ để chuyển bước"
       actions={
         <>
           <Segmented<RecordsMode>

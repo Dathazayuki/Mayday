@@ -1,11 +1,20 @@
 import { HomeOutlined } from '@ant-design/icons';
+import { initials } from '@drmayday/shared';
 import type { ComponentType } from 'react';
 import { NavLink } from 'react-router';
 import { useIsAdmin } from '../admin/use-is-admin';
 import { useAuth } from '../auth/useAuth';
 import { useIsPatient } from '../profile/use-is-patient';
-import { initials } from './initials';
+import { BrandMark } from './BrandMark';
 import { NAV_GROUPS, PATIENT_NAV } from './menu';
+
+/** Dòng phụ dưới tên người dùng, chỉ từ dữ liệu sẵn có (không gọi thêm API lấy tên vai trò). */
+function roleCaption(isAdmin: boolean | undefined, isPatient: boolean | undefined): string | null {
+  if (isAdmin === true) return 'Quản trị viên';
+  if (isPatient === true) return 'Bệnh nhân';
+  if (isAdmin === false && isPatient === false) return 'Nhân viên y tế';
+  return null;
+}
 
 function SidebarLink({
   to,
@@ -41,12 +50,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           (group) =>
             (!group.adminOnly || isAdmin === true) && (!group.staffOnly || isPatient === false),
         );
+  const caption = roleCaption(isAdmin, isPatient);
 
   return (
     <nav className="dm-sidebar" aria-label="Điều hướng chính">
-      <div className="dm-brand">
-        Dr<span>MayDay</span>
-      </div>
+      <BrandMark className="dm-sidebar__logo" />
       <div className="dm-sidebar__sub">Khám &amp; điều trị mày đay</div>
       <SidebarLink
         to="/"
@@ -70,10 +78,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ))}
       <div className="dm-sidebar__me">
-        <span className="dm-avatar" aria-hidden="true">
+        <span className="dm-avatar dm-avatar--brand" aria-hidden="true">
           {initials(user?.full_name)}
         </span>
-        <span className="dm-sidebar__name">{user?.full_name}</span>
+        <span className="dm-sidebar__who">
+          <span className="dm-sidebar__name">{user?.full_name}</span>
+          {caption && <span className="dm-sidebar__role">{caption}</span>}
+        </span>
       </div>
     </nav>
   );

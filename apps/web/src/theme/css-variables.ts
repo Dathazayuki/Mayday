@@ -1,4 +1,4 @@
-import { colors, fonts, radius, shadows } from './tokens';
+import { colors, fonts, gradients, radius, shadows } from './tokens';
 
 /** primaryWeak → primary-weak, rowHover → row-hover (chữ số giữ nguyên: ink2 → ink2). */
 function kebab(key: string): string {
@@ -12,6 +12,7 @@ export function cssVariables(): Record<string, string> {
     ...Object.entries(fonts).map(([key, value]) => [`--dm-font-${key}`, value]),
     ...Object.entries(radius).map(([key, value]) => [`--dm-radius-${key}`, `${value}px`]),
     ...Object.entries(shadows).map(([key, value]) => [`--dm-shadow-${key}`, value]),
+    ...Object.entries(gradients).map(([key, value]) => [`--dm-gradient-${key}`, value]),
   ]);
 }
 

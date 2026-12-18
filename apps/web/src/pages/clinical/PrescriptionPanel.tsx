@@ -1,3 +1,4 @@
+import { MedicineBoxOutlined } from '@ant-design/icons';
 import {
   ApiError,
   describeError,
@@ -78,6 +79,7 @@ export function PrescriptionPanel({ record }: { record: MedicalRecordData }) {
   return (
     <Panel
       title="Đơn thuốc"
+      icon={<MedicineBoxOutlined />}
       extra={
         canExamine(record) && (
           <Button type="primary" disabled={!canIssue} onClick={() => setOpen(true)}>
@@ -93,7 +95,9 @@ export function PrescriptionPanel({ record }: { record: MedicalRecordData }) {
         <IssuedPrescription prescription={issued} />
       ) : (
         <Typography.Paragraph type="secondary" style={{ marginTop: 0, marginBottom: 0 }}>
-          {issuedQuery.isPending ? 'Đang tải đơn thuốc...' : 'Chưa có đơn thuốc nào cho bệnh án này.'}
+          {issuedQuery.isPending
+            ? 'Đang tải đơn thuốc...'
+            : 'Chưa có đơn thuốc nào cho bệnh án này.'}
         </Typography.Paragraph>
       )}
       <ItemsFormModal<PrescriptionFormValues>

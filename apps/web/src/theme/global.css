@@ -25,8 +25,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Tiêu đề cột bảng kiểu Cendo: chữ nhỏ viết hoa, giãn chữ (antd không có token cho phần này). */
+/* Tiêu đề cột bảng: chữ nhỏ viết hoa, giãn chữ, nền nhạt (antd không có token cho phần này). */
 .ant-table-wrapper .ant-table-thead > tr > th {
+  background: var(--dm-row-hover);
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
@@ -34,6 +35,35 @@ body {
   border-bottom: 1px solid var(--dm-line);
 }
 
+/* Lựa chọn văn bản và viền focus theo màu thương hiệu. */
+::selection {
+  background: var(--dm-primary-weak);
+}
+:focus-visible {
+  outline-color: var(--dm-primary);
+}
+
+/* Chữ phụ, chữ nhấn, mã hồ sơ. */
+.dm-muted {
+  color: var(--dm-ink3);
+}
+.dm-strong {
+  font-weight: 700;
+  color: var(--dm-ink);
+}
+.dm-code {
+  font-weight: 600;
+  color: var(--dm-primary);
+}
+
+/* Chấm tròn trước chữ của badge (cùng màu chữ). */
+.dm-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .dm-badge {
   display: inline-flex;
   align-items: center;
@@ -68,4 +98,265 @@ body {
 .dm-badge--slate {
   background: var(--dm-slate-weak);
   color: var(--dm-slate);
+}
+
+/* Icon trong ô bo góc nền nhạt (ToneIcon), cùng bộ tông với badge. */
+.dm-tone-icon {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--dm-radius-sm);
+  font-size: 19px;
+}
+.dm-tone-icon--sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.dm-tone-icon--lg {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--dm-radius-md);
+  font-size: 26px;
+}
+.dm-tone-icon--neutral {
+  background: var(--dm-line2);
+  color: var(--dm-ink2);
+}
+.dm-tone-icon--primary {
+  background: var(--dm-primary-weak);
+  color: var(--dm-primary);
+}
+.dm-tone-icon--green {
+  background: var(--dm-green-weak);
+  color: var(--dm-green);
+}
+.dm-tone-icon--amber {
+  background: var(--dm-amber-weak);
+  color: var(--dm-amber);
+}
+.dm-tone-icon--red {
+  background: var(--dm-red-weak);
+  color: var(--dm-red);
+}
+.dm-tone-icon--slate {
+  background: var(--dm-slate-weak);
+  color: var(--dm-slate);
+}
+
+/* Ô "người": avatar chữ cái đầu + họ tên (+ dòng phụ). */
+.dm-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.dm-person__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dm-person__name {
+  font-weight: 600;
+  color: var(--dm-ink);
+}
+.dm-person__sub {
+  font-size: 12px;
+  color: var(--dm-ink3);
+}
+.dm-avatar--sm {
+  width: 30px;
+  height: 30px;
+  font-size: 11px;
+}
+
+/* Trạng thái trống. */
+.dm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  text-align: center;
+}
+.dm-empty .dm-tone-icon {
+  margin-bottom: 8px;
+}
+.dm-empty__title {
+  max-width: 460px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dm-ink);
+}
+.dm-empty__desc {
+  max-width: 460px;
+  font-size: 13px;
+  color: var(--dm-ink2);
+}
+.dm-empty__action {
+  margin-top: 10px;
+}
+.dm-page-spin {
+  display: block;
+  margin: 64px auto;
+}
+
+/* Danh sách dọc (ItemList). */
+.dm-itemlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dm-itemlist__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 -10px;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--dm-line2);
+  border-radius: var(--dm-radius-xs);
+  transition: background 140ms;
+}
+.dm-itemlist__item:last-child {
+  border-bottom: 0;
+}
+.dm-itemlist__item:hover {
+  background: var(--dm-row-hover);
+}
+.dm-itemlist__empty {
+  padding: 16px 0;
+  text-align: center;
+  color: var(--dm-ink3);
+}
+
+/* Biểu đồ cột theo ngày (DailyBars): cột mảnh bo 4px ở đầu, số trên cột, ngày trống viền đứt. */
+.dm-dailybars {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  margin: 0;
+}
+.dm-dailybars__plot {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 10px;
+  height: 150px;
+  padding-top: 20px;
+  border-bottom: 1px solid var(--dm-line);
+}
+.dm-dailybars__col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+.dm-dailybars__value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dm-ink);
+}
+.dm-dailybars__bar {
+  width: min(28px, 60%);
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: var(--dm-primary);
+  transition: height 400ms ease;
+}
+.dm-dailybars__col:hover .dm-dailybars__bar {
+  background: var(--dm-primary-hover);
+}
+.dm-dailybars__missing {
+  width: min(28px, 60%);
+  height: 12px;
+  border: 1px dashed var(--dm-ink3);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  opacity: 0.6;
+}
+.dm-dailybars__axis {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  text-align: center;
+  color: var(--dm-ink3);
+}
+
+/* Bảng mô tả (Descriptions) của các panel: nhãn nền nhạt, giá trị đậm vừa. */
+.ant-descriptions-bordered .ant-descriptions-item-content {
+  font-weight: 500;
+}
+
+/* Biểu đồ thanh ngang có nhãn trực tiếp (BarList). */
+.dm-barlist {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dm-barlist__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.dm-barlist__label {
+  color: var(--dm-ink2);
+}
+.dm-barlist__value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--dm-ink);
+}
+.dm-barlist__percent {
+  min-width: 34px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+  color: var(--dm-ink3);
+}
+.dm-barlist__track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--dm-line2);
+}
+.dm-barlist__bar {
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  transition: width 400ms ease;
+}
+.dm-barlist__bar--neutral {
+  background: var(--dm-ink3);
+}
+.dm-barlist__bar--primary {
+  background: var(--dm-primary);
+}
+.dm-barlist__bar--green {
+  background: var(--dm-green);
+}
+.dm-barlist__bar--amber {
+  background: var(--dm-amber);
+}
+.dm-barlist__bar--red {
+  background: var(--dm-red);
+}
+.dm-barlist__bar--slate {
+  background: var(--dm-slate);
 }

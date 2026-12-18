@@ -1,3 +1,4 @@
+import { ExperimentOutlined } from '@ant-design/icons';
 import {
   LAB_REQUEST_STATUS_LABELS,
   type LabRequestStatus,
@@ -128,6 +129,7 @@ export function LabPanel({
   return (
     <Panel
       title="Xét nghiệm"
+      icon={<ExperimentOutlined />}
       extra={
         editable && (
           <Button type="primary" onClick={() => setOpen(true)}>

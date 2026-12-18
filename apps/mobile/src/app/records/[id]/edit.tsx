@@ -18,6 +18,7 @@ import { PrimaryButton } from '@/components/primary-button';
 import { SelfReportForm } from '@/components/records/self-report-form';
 import { fetchMedicalRecord, updateSelfReport } from '@/lib/medical-records-api';
 import { useLoader } from '@/lib/use-loader';
+import { colors } from '@/theme';
 
 /**
  * Form sửa phần tự khai, điền sẵn giá trị đang lưu; "Lưu thay đổi" chỉ gửi trường đã đổi (spec B, mục
@@ -107,7 +108,7 @@ function EditSelfReportLoader({ id }: { id: string }) {
       ) : error ? (
         <LoadError message={error} onRetry={() => void reload()} />
       ) : (
-        <ActivityIndicator size="large" />
+        <ActivityIndicator size="large" color={colors.primary} />
       )}
     </FormScreen>
   );
