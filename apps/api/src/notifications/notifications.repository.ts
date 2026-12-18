@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import type { DeviceType, FcmTokenData, NotificationData } from '@drmayday/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 
+const MAX_TOKENS_PER_USER = 10;
+
 interface FcmTokenRow {
   id: bigint;
   user_id: bigint;
@@ -80,6 +82,9 @@ export class NotificationsRepository {
       )
     `;
     await db.$executeRaw`
+      CREATE INDEX IF NOT EXISTS idx_fcm_token ON user_fcm_tokens USING HASH (fcm_token)
+    `;
+    await db.$executeRaw`
       CREATE TABLE IF NOT EXISTS notifications (
         id BIGSERIAL PRIMARY KEY,
         user_id BIGINT NOT NULL,
@@ -105,15 +110,36 @@ export class NotificationsRepository {
     deviceType: DeviceType,
   ): Promise<FcmTokenData> {
     await this.ensureTables();
-    const rows = await this.prisma.db.$queryRaw<FcmTokenRow[]>`
-      INSERT INTO user_fcm_tokens (user_id, fcm_token, device_type, updated_at)
-      VALUES (${BigInt(userId)}, ${fcmToken}, ${deviceType}, NOW())
-      ON CONFLICT (user_id, fcm_token) DO UPDATE
-        SET device_type = EXCLUDED.device_type,
-            updated_at = NOW()
-      RETURNING id, user_id, fcm_token, device_type, created_at, updated_at
-    `;
-    return toFcmToken(rows[0]!);
+    const owner = BigInt(userId);
+    return this.prisma.db.$transaction(async (tx) => {
+      // Khóa token trước khi tìm chủ cũ. Khóa các chủ theo thứ tự cố định để hai thiết bị
+      // chuyển tài khoản đồng thời không tranh chấp khi giới hạn số token của mỗi người.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(1, hashtext(${fcmToken}))`;
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(user_id) FROM (
+          SELECT user_id FROM user_fcm_tokens WHERE fcm_token = ${fcmToken}
+          UNION SELECT ${owner}::bigint
+        ) AS owners ORDER BY user_id
+      `;
+      // Bảng cũ chỉ có UNIQUE (user_id, fcm_token), có thể đã lưu token cho nhiều chủ.
+      await tx.$executeRaw`
+        DELETE FROM user_fcm_tokens WHERE fcm_token = ${fcmToken} AND user_id <> ${owner}
+      `;
+      const rows = await tx.$queryRaw<FcmTokenRow[]>`
+        INSERT INTO user_fcm_tokens (user_id, fcm_token, device_type, updated_at)
+        VALUES (${owner}, ${fcmToken}, ${deviceType}, clock_timestamp())
+        ON CONFLICT (user_id, fcm_token) DO UPDATE
+          SET device_type = EXCLUDED.device_type, updated_at = EXCLUDED.updated_at
+        RETURNING id, user_id, fcm_token, device_type, created_at, updated_at
+      `;
+      await tx.$executeRaw`
+        DELETE FROM user_fcm_tokens WHERE id IN (
+          SELECT id FROM user_fcm_tokens WHERE user_id = ${owner}
+          ORDER BY updated_at DESC, id DESC OFFSET ${MAX_TOKENS_PER_USER}
+        )
+      `;
+      return toFcmToken(rows[0]!);
+    });
   }
 
   async listByUser(

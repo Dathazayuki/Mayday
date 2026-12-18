@@ -3,7 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { FcmTokenData, NotificationData } from '@drmayday/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { VerifiedJwt } from '../auth/jwt-payload.js';
-import type { Paginated } from '../common/paginated.js';
+import { PaginationQuery, type Paginated } from '../common/paginated.js';
+import { parseIdPipe } from '../common/parse-id.pipe.js';
 import { ResponseCode } from '../common/response-code.decorator.js';
 import { NotificationsService } from './notifications.service.js';
 
@@ -35,16 +36,15 @@ export class NotificationsController {
   @Get()
   list(
     @CurrentUser() user: VerifiedJwt,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+    @Query() query: PaginationQuery,
   ): Promise<Paginated<NotificationData>> {
-    return this.notifications.list(Number(user.sub), page, limit);
+    return this.notifications.list(Number(user.sub), query);
   }
 
   @Put(':id/read')
   markReadSlide(
     @CurrentUser() user: VerifiedJwt,
-    @Param('id') id: string,
+    @Param('id', parseIdPipe()) id: number,
   ): Promise<NotificationData> {
     return this.notifications.markRead(Number(user.sub), id);
   }
@@ -52,7 +52,7 @@ export class NotificationsController {
   @Put(':id')
   markReadSheet(
     @CurrentUser() user: VerifiedJwt,
-    @Param('id') id: string,
+    @Param('id', parseIdPipe()) id: number,
   ): Promise<NotificationData> {
     return this.notifications.markRead(Number(user.sub), id);
   }
@@ -60,7 +60,7 @@ export class NotificationsController {
   @Delete(':id')
   async remove(
     @CurrentUser() user: VerifiedJwt,
-    @Param('id') id: string,
+    @Param('id', parseIdPipe()) id: number,
   ): Promise<Record<string, never>> {
     await this.notifications.remove(Number(user.sub), id);
     return {};

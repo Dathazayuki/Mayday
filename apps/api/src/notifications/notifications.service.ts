@@ -1,30 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import {
-  DEVICE_TYPES,
-  LIMIT_DEFAULT,
-  LIMIT_MAX,
-  PAGE_DEFAULT,
-  type DeviceType,
-  type FcmTokenData,
-  type NotificationData,
-} from '@drmayday/shared';
+import { DEVICE_TYPES, type FcmTokenData, type NotificationData } from '@drmayday/shared';
 import { AppException } from '../common/app.exception.js';
-import { Paginated } from '../common/paginated.js';
+import { Paginated, type PaginationQuery } from '../common/paginated.js';
 import { NotificationsRepository } from './notifications.repository.js';
 
-function parsePositiveInt(raw: string, fallback: number, max?: number): number {
-  if (!raw || raw.trim() === '') return fallback;
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1) return fallback;
-  return max ? Math.min(n, max) : n;
-}
-
-function parseId(raw: string): number {
-  if (!/^\d+$/.test(raw)) throw new AppException('9102');
-  const id = Number(raw);
-  if (!Number.isSafeInteger(id) || id < 1) throw new AppException('9102');
-  return id;
-}
+const MAX_FCM_TOKEN_LENGTH = 512;
 
 @Injectable()
 export class NotificationsService {
@@ -36,40 +16,33 @@ export class NotificationsService {
         ? (body as Record<string, unknown>)
         : {};
     const rawToken = obj.fcm_token;
-    if (rawToken === undefined || rawToken === null || rawToken === '') {
+    if (rawToken === undefined || rawToken === null) {
       throw new AppException('9101', { field: 'fcm_token' });
     }
-    if (typeof rawToken !== 'string' || rawToken.trim() === '') {
-      throw new AppException('9101', { field: 'fcm_token' });
+    if (typeof rawToken !== 'string') throw new AppException('2002', { field: 'fcm_token' });
+    const token = rawToken.trim();
+    if (!token) throw new AppException('9101', { field: 'fcm_token' });
+    if (token.length > MAX_FCM_TOKEN_LENGTH) throw new AppException('2003', { field: 'fcm_token' });
+
+    const device = obj.device_type;
+    if (device === undefined || device === null) {
+      throw new AppException('2001', { field: 'device_type' });
     }
-    const rawDevice = obj.device_type;
-    let deviceType: DeviceType = 'web';
-    if (rawDevice !== undefined && rawDevice !== null && rawDevice !== '') {
-      if (typeof rawDevice !== 'string') {
-        throw new AppException('2002', { field: 'device_type' });
-      }
-      const normalized = rawDevice.trim().toLowerCase() as DeviceType;
-      if (!(DEVICE_TYPES as readonly string[]).includes(normalized)) {
-        throw new AppException('2003', { field: 'device_type' });
-      }
-      deviceType = normalized;
-    }
-    return this.repo.upsertFcmToken(userId, rawToken.trim(), deviceType);
+    if (typeof device !== 'string') throw new AppException('2002', { field: 'device_type' });
+    const deviceType = DEVICE_TYPES.find((value) => value === device);
+    if (!deviceType) throw new AppException('2003', { field: 'device_type' });
+    return this.repo.upsertFcmToken(userId, token, deviceType);
   }
 
   async list(
     userId: number,
-    pageRaw?: string,
-    limitRaw?: string,
+    { page, limit }: PaginationQuery,
   ): Promise<Paginated<NotificationData>> {
-    const page = parsePositiveInt(pageRaw ?? '', PAGE_DEFAULT);
-    const limit = parsePositiveInt(limitRaw ?? '', LIMIT_DEFAULT, LIMIT_MAX);
     const { items, total } = await this.repo.listByUser(userId, page, limit);
     return new Paginated(items, total);
   }
 
-  async markRead(userId: number, idRaw: string): Promise<NotificationData> {
-    const id = parseId(idRaw);
+  async markRead(userId: number, id: number): Promise<NotificationData> {
     const existing = await this.repo.findById(id);
     if (!existing) throw new AppException('9102');
     if (existing.ownerId !== userId) throw new AppException('3106');
@@ -78,8 +51,7 @@ export class NotificationsService {
     return updated;
   }
 
-  async remove(userId: number, idRaw: string): Promise<void> {
-    const id = parseId(idRaw);
+  async remove(userId: number, id: number): Promise<void> {
     const existing = await this.repo.findById(id);
     if (!existing) throw new AppException('9102');
     if (existing.ownerId !== userId) throw new AppException('3106');

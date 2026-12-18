@@ -1,23 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { PrescriptionData, PrescriptionItemInput } from '@drmayday/shared';
 import { AppException } from '../common/app.exception.js';
+import { assertOrderAccess, orderText, parseRecordId } from '../common/clinical-order.js';
+import { PermissionChecker } from '../permissions/permission-checker.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { ADMIN_ROLE_NAME, PATIENT_ROLE_NAME } from '../roles/role-names.js';
+import { PATIENT_ROLE_NAME } from '../roles/role-names.js';
 import { RolesRepository } from '../roles/roles.repository.js';
 import { PrescriptionsRepository } from './prescriptions.repository.js';
-
-function parseRecordId(raw: unknown): number {
-  if (raw === undefined || raw === null || raw === '') {
-    throw new AppException('2001', { field: 'medical_record_id' });
-  }
-  const str = typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
-  if (!/^\d+$/.test(str)) throw new AppException('2003', { field: 'medical_record_id' });
-  const id = Number(str);
-  if (!Number.isSafeInteger(id) || id < 1) {
-    throw new AppException('2003', { field: 'medical_record_id' });
-  }
-  return id;
-}
 
 @Injectable()
 export class PrescriptionsService {
@@ -25,69 +14,54 @@ export class PrescriptionsService {
     private readonly repo: PrescriptionsRepository,
     private readonly roles: RolesRepository,
     private readonly notifications: NotificationsService,
+    private readonly permissions: PermissionChecker,
   ) {}
 
   async create(userId: number, roleId: number, body: unknown): Promise<PrescriptionData> {
-    const obj =
-      body !== null && typeof body === 'object' && !Array.isArray(body)
-        ? (body as Record<string, unknown>)
-        : {};
-
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      throw new AppException('2002', { field: 'body' });
+    }
+    const obj = body as Record<string, unknown>;
     const recordId = parseRecordId(obj.medical_record_id);
-    const rawItems = obj.items ?? obj.medicines;
-    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    const rawItems = obj.items === undefined ? obj.medicines : obj.items;
+    if (rawItems == null || (Array.isArray(rawItems) && !rawItems.length)) {
       throw new AppException('8001', { field: 'items' });
     }
+    if (!Array.isArray(rawItems)) throw new AppException('2002', { field: 'items' });
+    if (rawItems.length > 30) throw new AppException('2003', { field: 'items' });
 
-    const items: PrescriptionItemInput[] = [];
-    for (const rawItem of rawItems) {
-      if (rawItem === null || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
-        throw new AppException('8002', { field: 'medicine_name' });
+    const items: PrescriptionItemInput[] = rawItems.map((value: unknown) => {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+        throw new AppException('2002', { field: 'items' });
       }
-      const itemObj = rawItem as Record<string, unknown>;
-      const name = typeof itemObj.medicine_name === 'string' ? itemObj.medicine_name.trim() : '';
+      const item = value as Record<string, unknown>;
+      const name = orderText(item.medicine_name, 'medicine_name', 100);
       if (!name) throw new AppException('8002', { field: 'medicine_name' });
-      items.push({
+      return {
         medicine_name: name,
-        dosage: typeof itemObj.dosage === 'string' ? itemObj.dosage : undefined,
-        frequency: typeof itemObj.frequency === 'string' ? itemObj.frequency : undefined,
-        duration: typeof itemObj.duration === 'string' ? itemObj.duration : undefined,
-        instruction: typeof itemObj.instruction === 'string' ? itemObj.instruction : undefined,
-      });
-    }
-
-    const role = await this.roles.findById(roleId);
-    const roleName = role?.name ?? '';
-    if (roleName === PATIENT_ROLE_NAME) throw new AppException('3105');
-
-    const record = await this.repo.findMedicalRecord(recordId);
-    if (!record) throw new AppException('4001');
-
-    const isAdmin = roleName === ADMIN_ROLE_NAME;
-    if (!isAdmin && record.assignedDoctorId !== null && record.assignedDoctorId !== userId) {
-      throw new AppException('3105');
-    }
-
-    const existing = await this.repo.findByRecordId(recordId);
-    if (existing) throw new AppException('8003');
-
-    const note = typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : null;
-    const created = await this.repo.create({
-      medicalRecordId: recordId,
-      createdBy: userId,
-      note,
-      items,
+        dosage: orderText(item.dosage, 'dosage', 50),
+        frequency: orderText(item.frequency, 'frequency', 50),
+        duration: orderText(item.duration, 'duration', 50),
+        instruction: orderText(item.instruction, 'instruction', 500),
+      };
     });
+    const note = orderText(obj.note, 'note', 1000) ?? null;
+    const role = await this.roles.findById(roleId);
+    const created = await this.repo.create(
+      { medicalRecordId: recordId, createdBy: userId, note, items },
+      (record) => assertOrderAccess(role?.name ?? '', userId, record),
+    );
+    if (!created) throw new AppException('8003');
 
     await this.notifications.notify({
-      userId: record.patientId,
+      userId: created.patientId,
       title: 'Đơn thuốc mới',
       body: `Bác sĩ đã kê đơn thuốc (${items.length} loại thuốc) cho bệnh án #${recordId}.`,
       type: 'prescription',
-      referenceId: String(recordId),
+      referenceId: created.prescription.prescription_id,
     });
 
-    return created;
+    return created.prescription;
   }
 
   async getByRecordId(
@@ -96,11 +70,17 @@ export class PrescriptionsService {
     recordIdRaw: string,
   ): Promise<PrescriptionData | null> {
     const recordId = parseRecordId(recordIdRaw);
+    const role = await this.roles.findById(roleId);
+    const isPatient = role?.name === PATIENT_ROLE_NAME;
+    if (
+      !role ||
+      (!isPatient && !(await this.permissions.roleHasAny(roleId, ['view_medical_records'])))
+    ) {
+      throw new AppException('3101');
+    }
     const record = await this.repo.findMedicalRecord(recordId);
     if (!record) throw new AppException('4001');
-
-    const role = await this.roles.findById(roleId);
-    if (role?.name === PATIENT_ROLE_NAME && record.patientId !== userId) {
+    if (isPatient && record.patientId !== userId) {
       throw new AppException('3106');
     }
     return this.repo.findByRecordId(recordId);
