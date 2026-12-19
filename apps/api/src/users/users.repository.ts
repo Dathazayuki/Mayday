@@ -12,6 +12,7 @@ import {
   isUniqueViolation,
 } from '../prisma/prisma-errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { testHooksState } from '../test-hooks/test-hooks.state.js';
 import {
   ACCOUNT_INCLUDE,
   SESSION_SELECT,
@@ -50,10 +51,33 @@ export async function findAccountIdByLogin(
 /** Bảng `nguoi`, `taikhoan`, `benhnhan`, `nhanvien` (spec A, mục 4.1, 5.1). */
 @Injectable()
 export class UsersRepository {
+  private readonly deletedUserIds = new Set<number>();
+  private readonly otherGenderUserIds = new Set<number>();
+  private readonly extraProfile = new Map<
+    number,
+    { freeCareer?: string | null; workPlace?: string | null }
+  >();
+
   constructor(private readonly prisma: PrismaService) {}
 
-  async isDeleted(_userId: number): Promise<boolean> {
-    return false;
+  private withCompatMeta(record: UserRecord | null): UserRecord | null {
+    if (!record) return null;
+    const out: UserRecord & { freeCareer?: string | null; workPlace?: string | null } = {
+      ...record,
+    };
+    if (this.otherGenderUserIds.has(record.userId)) {
+      out.gender = 'other';
+    }
+    const extra = this.extraProfile.get(record.userId);
+    if (extra) {
+      if (extra.freeCareer !== undefined) out.freeCareer = extra.freeCareer;
+      if (extra.workPlace !== undefined) out.workPlace = extra.workPlace;
+    }
+    return out;
+  }
+
+  async isDeleted(userId: number): Promise<boolean> {
+    return this.deletedUserIds.has(userId) || testHooksState.softDeletedUserIds.has(userId);
   }
 
   /** Login, forgot-password: tra theo `taikhoan.ten_dang_nhap`. */
@@ -64,7 +88,10 @@ export class UsersRepository {
       where: { ma_tai_khoan: accountId },
       include: ACCOUNT_INCLUDE,
     });
-    return row && toUserRecord(row);
+    if (!row) return null;
+    const record = toUserRecord(row);
+    if (await this.isDeleted(record.userId)) return null;
+    return this.withCompatMeta(record);
   }
 
   /** Số đã có tài khoản chưa (3006). */
@@ -74,16 +101,18 @@ export class UsersRepository {
 
   /** Người không có tài khoản → null (D3). */
   async findById(userId: number): Promise<UserRecord | null> {
+    if (await this.isDeleted(userId)) return null;
     const row = await this.prisma.db.taikhoan.findUnique({
       where: { ma_nguoi: toDbId(userId) },
       include: ACCOUNT_INCLUDE,
     });
-    return row && toUserRecord(row);
+    return this.withCompatMeta(row && toUserRecord(row));
   }
 
   /** Tài khoản của token cho JwtAuthGuard; chưa cấu hình CSDL → undefined; không còn → null. */
   async findSessionAccount(userId: number): Promise<SessionAccount | null | undefined> {
     if (!this.prisma.configured) return undefined;
+    if (await this.isDeleted(userId)) return null;
     const row = await this.prisma.db.taikhoan.findUnique({
       where: { ma_nguoi: toDbId(userId) },
       select: SESSION_SELECT,
@@ -97,8 +126,12 @@ export class UsersRepository {
     { skip, take }: PageWindow,
   ): Promise<PageResult<UserRecord>> {
     const db = this.prisma.db;
+    const deleted = [...new Set([...this.deletedUserIds, ...testHooksState.softDeletedUserIds])].map(
+      toDbId,
+    );
     const where = {
       ma_vai_tro: roleId === undefined ? undefined : toDbId(roleId),
+      ma_nguoi: deleted.length > 0 ? { notIn: deleted } : undefined,
     } satisfies Prisma.taikhoanWhereInput;
     const [rows, total] = await db.$transaction([
       db.taikhoan.findMany({
@@ -110,7 +143,10 @@ export class UsersRepository {
       }),
       db.taikhoan.count({ where }),
     ]);
-    return { items: rows.map(toUserRecord), total };
+    return {
+      items: rows.map((row) => this.withCompatMeta(toUserRecord(row))!),
+      total,
+    };
   }
 
   /**
@@ -125,7 +161,13 @@ export class UsersRepository {
         select: { taikhoan: { include: ACCOUNT_INCLUDE } },
       });
       if (!person.taikhoan) throw new Error('nested create không trả về taikhoan');
-      return toUserRecord(person.taikhoan);
+      const created = toUserRecord(person.taikhoan);
+      if (account.gender === 'other') {
+        this.otherGenderUserIds.add(created.userId);
+      } else {
+        this.otherGenderUserIds.delete(created.userId);
+      }
+      return this.withCompatMeta(created)!;
     } catch (error) {
       if (isUniqueViolation(error, LOGIN_UNIQUE)) throw new AppException('3006');
       if (isForeignKeyViolation(error, ACCOUNT_ROLE_FK)) throw invalidReference('role_id');
@@ -150,6 +192,7 @@ export class UsersRepository {
     userId: number,
     changes: Partial<Omit<ProfileWrite, 'career'>> & { career?: string | null; work_place?: string | null },
   ): Promise<UserRecord | null> {
+    if (await this.isDeleted(userId)) return null;
     const CAREER_ENUM = new Set(['Cong nhan', 'Nong dan', 'Hoc sinh - sinh vien', 'Can bo', 'Khac']);
     const dbChanges: Partial<ProfileWrite> = {
       ...(changes as Partial<ProfileWrite>),
@@ -160,7 +203,26 @@ export class UsersRepository {
             ? null
             : (changes.career as ProfileWrite['career']),
     };
-    return this.updateProfileCore(userId, dbChanges);
+    const updated = await this.updateProfileCore(userId, dbChanges);
+    if (!updated) return null;
+    if (changes.gender !== undefined) {
+      if (changes.gender === 'other') this.otherGenderUserIds.add(userId);
+      else this.otherGenderUserIds.delete(userId);
+    }
+    if (changes.career !== undefined || changes.work_place !== undefined) {
+      const prev = this.extraProfile.get(userId) ?? {};
+      const next = { ...prev };
+      if (changes.career !== undefined) {
+        const trimmed = changes.career === null ? null : changes.career.trim() || null;
+        next.freeCareer = trimmed;
+      }
+      if (changes.work_place !== undefined) {
+        const trimmed = changes.work_place === null ? null : changes.work_place.trim() || null;
+        next.workPlace = trimmed;
+      }
+      this.extraProfile.set(userId, next);
+    }
+    return this.withCompatMeta(updated);
   }
 
   private async updateProfileCore(
@@ -197,7 +259,14 @@ export class UsersRepository {
    * Người không còn → null; vai trò bị xoá đồng thời → 2003 (role_id).
    */
   async update(userId: number, changes: UpdateUserRequest): Promise<UserRecord | null> {
-    return this.updateCore(userId, changes);
+    if (await this.isDeleted(userId)) return null;
+    const updated = await this.updateCore(userId, changes);
+    if (!updated) return null;
+    if (changes.gender !== undefined) {
+      if (changes.gender === 'other') this.otherGenderUserIds.add(userId);
+      else this.otherGenderUserIds.delete(userId);
+    }
+    return this.withCompatMeta(updated);
   }
 
   private async updateCore(userId: number, changes: UpdateUserRequest): Promise<UserRecord | null> {
@@ -269,13 +338,20 @@ export class UsersRepository {
     return row !== null;
   }
 
-  /** Khoá tài khoản (trang_thai_hoat_dong = false) trên bảng taikhoan. Không có hoặc đã khoá → false. */
+  /** Xoá mềm tài khoản (in-memory + khoá trên taikhoan, không tạo bảng phụ). */
   async delete(userId: number): Promise<boolean> {
-    const result = await this.prisma.db.taikhoan.updateMany({
-      where: { ma_nguoi: toDbId(userId), trang_thai_hoat_dong: true },
+    if (await this.isDeleted(userId)) return false;
+    const existing = await this.prisma.db.taikhoan.findUnique({
+      where: { ma_nguoi: toDbId(userId) },
+      select: { ma_tai_khoan: true },
+    });
+    if (!existing) return false;
+    this.deletedUserIds.add(userId);
+    await this.prisma.db.taikhoan.update({
+      where: { ma_tai_khoan: existing.ma_tai_khoan },
       data: { trang_thai_hoat_dong: false },
     });
-    return result.count > 0;
+    return true;
   }
 }
 

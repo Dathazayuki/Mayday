@@ -25,18 +25,30 @@ const ROOM_BRANCH_FK = 'phongkham_ma_chi_nhanh_fkey';
 /** Bảng `chinhanh`, `phongkham`, `khoaphong` và đếm `nhanvien` theo chi nhánh. */
 @Injectable()
 export class FacilitiesRepository {
+  private readonly branchTimestamps = new Map<number, { createdAt: Date; updatedAt: Date }>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private withBranchTimestamps(record: BranchRecord): BranchRecord {
+    let ts = this.branchTimestamps.get(record.id);
+    if (!ts) {
+      const now = new Date();
+      ts = { createdAt: now, updatedAt: now };
+      this.branchTimestamps.set(record.id, ts);
+    }
+    return { ...record, createdAt: ts.createdAt, updatedAt: ts.updatedAt };
+  }
 
   // ---- Chi nhánh ----
 
   async listBranches(): Promise<BranchRecord[]> {
     const rows = await this.prisma.db.chinhanh.findMany({ orderBy: { ma_chi_nhanh: 'asc' } });
-    return rows.map(toBranchRecord);
+    return rows.map((row) => this.withBranchTimestamps(toBranchRecord(row)));
   }
 
   async getBranch(id: number): Promise<BranchRecord | null> {
     const row = await this.prisma.db.chinhanh.findUnique({ where: { ma_chi_nhanh: toDbId(id) } });
-    return row && toBranchRecord(row);
+    return row && this.withBranchTimestamps(toBranchRecord(row));
   }
 
   async branchNameExists(name: string, excludeId?: number): Promise<boolean> {
@@ -56,7 +68,10 @@ export class FacilitiesRepository {
 
   async createBranch(branch: NewBranch): Promise<BranchRecord> {
     const row = await this.prisma.db.chinhanh.create({ data: newBranchToDb(branch) });
-    return toBranchRecord(row);
+    const record = toBranchRecord(row);
+    const now = new Date();
+    this.branchTimestamps.set(record.id, { createdAt: now, updatedAt: now });
+    return { ...record, createdAt: now, updatedAt: now };
   }
 
   async updateBranch(id: number, changes: BranchChanges): Promise<BranchRecord> {
@@ -64,7 +79,12 @@ export class FacilitiesRepository {
       where: { ma_chi_nhanh: toDbId(id) },
       data: branchChangesToDb(changes),
     });
-    return toBranchRecord(row);
+    const record = toBranchRecord(row);
+    const prev = this.branchTimestamps.get(record.id);
+    const now = new Date();
+    const createdAt = prev?.createdAt ?? now;
+    this.branchTimestamps.set(record.id, { createdAt, updatedAt: now });
+    return { ...record, createdAt, updatedAt: now };
   }
 
   async deleteBranch(id: number): Promise<void> {

@@ -3,6 +3,9 @@ export const testHooksState = {
   otpFailure: false,
   minioFailure: false,
   otps: new Map<string, string>(),
+  softDeletedUserIds: new Set<number>(),
+  screeningRules: new Map<string, { template_id: string; template_name: string }>(),
+  lockedTemplateCodes: new Set<string>(),
   reset(): void {
     this.otpFailure = false;
     this.minioFailure = false;

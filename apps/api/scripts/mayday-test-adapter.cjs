@@ -62,7 +62,7 @@ async function assertTestDatabase({ expectedDatabaseName }) {
 
 /** Xoá dòng khớp `where` của `table` cùng mọi dòng tham chiếu tới chúng (đệ quy theo FK), idempotent. */
 async function deleteWhere(table, where, params = [], depth = 0) {
-  if (depth > 8) return;
+  if (depth > 4) return;
   const fks = await query(
     `SELECT c.conrelid::regclass::text AS child,
             (SELECT array_agg(a.attname::text ORDER BY k.ord) FROM unnest(c.conkey) WITH ORDINALITY k(attnum, ord)
@@ -89,13 +89,6 @@ async function deleteWhere(table, where, params = [], depth = 0) {
 async function tableExists(name) {
   const { rows } = await query('SELECT to_regclass($1) AS t', [name]);
   return rows[0].t !== null;
-}
-
-async function ensureDeletedUsersTable() {
-  await query(`CREATE TABLE IF NOT EXISTS deleted_users (
-    ma_nguoi BIGINT PRIMARY KEY,
-    thoi_diem_xoa TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
 }
 
 async function findPerson(phone) {
@@ -200,15 +193,57 @@ async function promoteUser({ phone, roleId }) {
   return { phone, roleId: Number(roleId), userId: Number(person.ma_nguoi) };
 }
 
+async function deleteRecordById(recordId) {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`DELETE FROM anhchuptonthuong WHERE ma_dot_ton_thuong_da IN (SELECT ma_dot_ton_thuong_da FROM dottonthuongda WHERE ma_ho_so_man = $1) OR ma_tep_dinh_kem IN (SELECT ma_tep_dinh_kem FROM tepdinhkem WHERE ma_ho_so = $1)`, [recordId]);
+    await client.query(`DELETE FROM vitritonthuong WHERE ma_dot_ton_thuong_da IN (SELECT ma_dot_ton_thuong_da FROM dottonthuongda WHERE ma_ho_so_man = $1)`, [recordId]);
+    await client.query(`DELETE FROM dottonthuongda WHERE ma_ho_so_man = $1`, [recordId]);
+    await client.query(`DELETE FROM tepdinhkem WHERE ma_ho_so = $1`, [recordId]);
+    await client.query(`DELETE FROM nhatkyuashangngay WHERE ma_ho_so_man = $1`, [recordId]);
+    await client.query(`DELETE FROM cautraloiluachon WHERE ma_cau_tra_loi IN (SELECT ma_cau_tra_loi FROM cautraloi WHERE ma_phieu IN (SELECT ma_phieu FROM phieutraloi WHERE ma_ho_so = $1))`, [recordId]);
+    await client.query(`DELETE FROM cautraloi WHERE ma_phieu IN (SELECT ma_phieu FROM phieutraloi WHERE ma_ho_so = $1)`, [recordId]);
+    await client.query(`DELETE FROM phieutraloi WHERE ma_ho_so = $1`, [recordId]);
+    await client.query(`DELETE FROM phienkhamcap WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1)`, [recordId]);
+    await client.query(`DELETE FROM phienkhamman WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1)`, [recordId]);
+    await client.query(`DELETE FROM phienkham WHERE ma_ho_so = $1`, [recordId]);
+    await client.query(`DELETE FROM benhanmaydaycap WHERE ma_ho_so = $1`, [recordId]);
+    await client.query(`DELETE FROM benhanmaydayman WHERE ma_ho_so = $1`, [recordId]);
+    await client.query(`DELETE FROM hosobenhan WHERE ma_ho_so = $1`, [recordId]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 async function deleteUser({ phone }) {
   const person = await findPerson(phone);
-  if (!person) {
+  const userIds = [];
+  if (person) {
+    userIds.push(person.ma_nguoi);
+  } else {
     const { rows } = await query('SELECT ma_nguoi FROM nguoi WHERE so_dien_thoai = $1', [phone]);
-    for (const row of rows) await deleteWhere('nguoi', 'ma_nguoi = $1', [row.ma_nguoi]);
-    return { deleted: rows.length > 0 };
+    for (const row of rows) userIds.push(row.ma_nguoi);
   }
-  await deleteWhere('nguoi', 'ma_nguoi = $1', [person.ma_nguoi]);
-  return { deleted: true };
+  for (const uid of userIds) {
+    const recs = await query(
+      `SELECT DISTINCT ma_ho_so FROM hosobenhan WHERE ma_benh_nhan = $1
+       UNION
+       SELECT DISTINCT ma_ho_so FROM phienkham WHERE ma_bac_si = $1`,
+      [uid],
+    );
+    for (const r of recs.rows) await deleteRecordById(r.ma_ho_so);
+    await query(`DELETE FROM anhchuptonthuong WHERE ma_dot_ton_thuong_da IN (SELECT ma_dot_ton_thuong_da FROM dottonthuongda WHERE ma_benh_nhan = $1)`, [uid]);
+    await query(`DELETE FROM vitritonthuong WHERE ma_dot_ton_thuong_da IN (SELECT ma_dot_ton_thuong_da FROM dottonthuongda WHERE ma_benh_nhan = $1)`, [uid]);
+    await query(`DELETE FROM dottonthuongda WHERE ma_benh_nhan = $1`, [uid]);
+    await query(`DELETE FROM nhatkyuashangngay WHERE ma_benh_nhan = $1`, [uid]);
+    await deleteWhere('nguoi', 'ma_nguoi = $1', [uid]);
+  }
+  return { deleted: userIds.length > 0 };
 }
 
 async function deleteTestRole({ name }) {
@@ -219,8 +254,8 @@ async function deleteTestRole({ name }) {
 async function softDeleteUser({ phone }) {
   const person = await findPerson(phone);
   if (!person) throw new Error(`Account ${phone} not found.`);
-  await ensureDeletedUsersTable();
-  await query('INSERT INTO deleted_users (ma_nguoi) VALUES ($1) ON CONFLICT DO NOTHING', [person.ma_nguoi]);
+  await query('UPDATE taikhoan SET trang_thai_hoat_dong = FALSE WHERE ma_tai_khoan = $1', [person.ma_tai_khoan]);
+  await hook({ softDeleteUserId: Number(person.ma_nguoi) });
   return { softDeleted: true };
 }
 
@@ -349,12 +384,8 @@ async function prepareStaffFixture() {
 }
 
 async function cleanupTestFixtures() {
-  if (await tableExists('w4_rooms')) {
-    for (const id of staffFixtures.rooms) await deleteWhere('w4_rooms', 'id = $1', [id]);
-  }
-  if (await tableExists('w4_departments')) {
-    for (const id of staffFixtures.departments) await deleteWhere('w4_departments', 'id = $1', [id]);
-  }
+  for (const id of staffFixtures.rooms) await deleteWhere('phongkham', 'ma_phong_kham = $1', [id]);
+  for (const id of staffFixtures.departments) await deleteWhere('khoaphong', 'ma_khoa_phong = $1', [id]);
   for (const id of staffFixtures.branches) await deleteWhere('chinhanh', 'ma_chi_nhanh = $1', [id]);
   staffFixtures.rooms.clear();
   staffFixtures.departments.clear();
@@ -409,9 +440,7 @@ async function prepareBranchDependencies({ branchId, withStaff }) {
 async function cleanupWeek3Resources({ permissionIds = [], branchIds = [], roleIds = [] }) {
   for (const phone of week3Deps.phones) await deleteUser({ phone });
   week3Deps.phones.clear();
-  if (await tableExists('w4_departments')) {
-    for (const id of week3Deps.departments) await deleteWhere('w4_departments', 'id = $1', [id]);
-  }
+  for (const id of week3Deps.departments) await deleteWhere('khoaphong', 'ma_khoa_phong = $1', [id]);
   week3Deps.departments.clear();
   for (const id of permissionIds) await deleteWhere('quyenhan', 'ma_quyen_han = $1', [id]);
   for (const id of branchIds) await deleteWhere('chinhanh', 'ma_chi_nhanh = $1', [id]);
@@ -438,13 +467,14 @@ async function prepareWeek4OrganizationDependency({ kind, departmentId, roomId, 
     let deptId = departmentId;
     let branchId;
     if (kind === 'staff_room' && !deptId) {
-      const rm = await query('SELECT department_id FROM w4_rooms WHERE id = $1', [roomId]);
-      deptId = rm.rows[0]?.department_id ? Number(rm.rows[0].department_id) : null;
+      const rm = await query('SELECT ma_khoa_phong, ma_chi_nhanh FROM phongkham WHERE ma_phong_kham = $1', [roomId]);
+      deptId = rm.rows[0]?.ma_khoa_phong ? Number(rm.rows[0].ma_khoa_phong) : null;
+      branchId = rm.rows[0]?.ma_chi_nhanh ? Number(rm.rows[0].ma_chi_nhanh) : undefined;
     }
-    if (deptId) {
-      const dp = await query('SELECT branch_id FROM w4_departments WHERE id = $1', [deptId]);
-      branchId = dp.rows[0]?.branch_id ? Number(dp.rows[0].branch_id) : Number(await defaultBranchId());
-    } else {
+    if (!branchId && deptId) {
+      const dp = await query('SELECT ma_chi_nhanh FROM khoaphong WHERE ma_khoa_phong = $1', [deptId]);
+      branchId = dp.rows[0]?.ma_chi_nhanh ? Number(dp.rows[0].ma_chi_nhanh) : Number(await defaultBranchId());
+    } else if (!branchId) {
       branchId = Number(await defaultBranchId());
     }
     const st = await apiAsAdmin('POST', '/api/auth/create-staff', {
@@ -453,7 +483,7 @@ async function prepareWeek4OrganizationDependency({ kind, departmentId, roomId, 
       password: 'Password123',
       role_id: r.doctor,
       branch_id: branchId,
-      department_id: deptId,
+      ...(deptId ? { department_id: deptId } : {}),
       ...(roomId ? { room_id: roomId } : {}),
     });
     const staffId = st?.data?.user_id;
@@ -462,34 +492,39 @@ async function prepareWeek4OrganizationDependency({ kind, departmentId, roomId, 
   }
   if (kind === 'template_tree') {
     const tag = uniq();
+    const tplRes = await query(
+      `SELECT ma_mau FROM maubieu WHERE ma_code = $1 ORDER BY phien_ban DESC LIMIT 1`,
+      [codeTemplate],
+    );
+    const maMau = tplRes.rows[0]?.ma_mau;
+    if (!maMau) throw new Error(`Template ${codeTemplate} not found in maubieu.`);
     const s2 = await query(
-      `INSERT INTO w4_template_sections (code_template, title, sort_order, is_required, filled_by)
-       VALUES ($1, $2, 2, '0', 'doctor') RETURNING section_id`,
-      [codeTemplate, `W4 Section B ${tag}`],
+      `INSERT INTO phanmau (ma_mau, tieu_de, thu_tu) VALUES ($1, $2, 2) RETURNING ma_phan`,
+      [maMau, `W4 Section B ${tag}`],
     );
     const s1 = await query(
-      `INSERT INTO w4_template_sections (code_template, title, sort_order, is_required, filled_by)
-       VALUES ($1, $2, 1, '1', 'patient') RETURNING section_id`,
-      [codeTemplate, `W4 Section A ${tag}`],
+      `INSERT INTO phanmau (ma_mau, tieu_de, thu_tu) VALUES ($1, $2, 1) RETURNING ma_phan`,
+      [maMau, `W4 Section A ${tag}`],
     );
-    const sectionId1 = Number(s1.rows[0].section_id);
-    const sectionId2 = Number(s2.rows[0].section_id);
-    const qId = `w4q_${tag}`;
-    await query(
-      `INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order, is_required, allow_image, trigger_image_upload)
-       VALUES ($1, $2, $3, 'single_choice', 1, '1', '0', '0')`,
-      [qId, sectionId1, `W4 Question ${tag}`],
+    const sectionId1 = Number(s1.rows[0].ma_phan);
+    const sectionId2 = Number(s2.rows[0].ma_phan);
+    const qId = `W4Q_${tag.toUpperCase()}`;
+    const qRes = await query(
+      `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+       VALUES ($1, $2, $3, $4, 'CHON_MOT', TRUE, 1) RETURNING ma_cau_hoi`,
+      [maMau, sectionId1, qId, `W4 Question ${tag}`],
     );
+    const maCauHoi = qRes.rows[0].ma_cau_hoi;
     await query(
-      `INSERT INTO w4_template_options (question_id, option_text, option_value, sort_order)
-       VALUES ($1, 'Yes', 'yes', 1)`,
-      [qId],
+      `INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu)
+       VALUES ($1, 'CHON_MOT', 'YES', 'Yes', 1)`,
+      [maCauHoi],
     );
     week4Fixtures.set(fixtureId, { kind, codeTemplate, sectionIds: [sectionId1, sectionId2], questionId: qId });
     return { fixtureId, sectionIds: [sectionId1, sectionId2], questionIds: [qId] };
   }
   if (kind === 'template_in_use') {
-    await query('UPDATE w4_templates SET in_use = TRUE WHERE code_template = $1', [codeTemplate]);
+    await hook({ lockedTemplateCode: codeTemplate });
     week4Fixtures.set(fixtureId, { kind, codeTemplate });
     return { fixtureId };
   }
@@ -503,14 +538,12 @@ async function cleanupWeek4OrganizationDependencies({ fixtureIds = [] }) {
     if (entry.kind === 'staff_department' || entry.kind === 'staff_room') {
       if (entry.phone) await deleteUser({ phone: entry.phone });
     } else if (entry.kind === 'template_tree') {
-      if (await tableExists('w4_template_sections')) {
-        for (const sid of entry.sectionIds || []) {
-          await deleteWhere('w4_template_sections', 'section_id = $1', [sid]);
-        }
+      for (const sid of entry.sectionIds || []) {
+        await deleteWhere('phanmau', 'ma_phan = $1', [sid]);
       }
     } else if (entry.kind === 'template_in_use') {
-      if (await tableExists('w4_templates')) {
-        await query('UPDATE w4_templates SET in_use = FALSE WHERE code_template = $1', [entry.codeTemplate]);
+      if (entry.codeTemplate) {
+        await hook({ unlockedTemplateCode: entry.codeTemplate });
       }
     }
     week4Fixtures.delete(id);
@@ -520,7 +553,7 @@ async function cleanupWeek4OrganizationDependencies({ fixtureIds = [] }) {
 
 async function prepareWeek5TemplateUsage({ codeTemplate }) {
   const fixtureId = `w5_use_${uniq()}`;
-  await query('UPDATE w4_templates SET in_use = TRUE WHERE code_template = $1', [codeTemplate]);
+  await hook({ lockedTemplateCode: codeTemplate });
   week5Fixtures.set(fixtureId, { codeTemplate });
   return { fixtureIds: [fixtureId] };
 }
@@ -529,8 +562,8 @@ async function cleanupWeek5Fixtures({ fixtureIds = [] }) {
   for (const id of fixtureIds) {
     const entry = week5Fixtures.get(id);
     if (!entry) continue;
-    if (await tableExists('w4_templates')) {
-      await query('UPDATE w4_templates SET in_use = FALSE WHERE code_template = $1', [entry.codeTemplate]);
+    if (entry.codeTemplate) {
+      await hook({ unlockedTemplateCode: entry.codeTemplate });
     }
     week5Fixtures.delete(id);
   }
@@ -540,133 +573,216 @@ async function cleanupWeek5Fixtures({ fixtureIds = [] }) {
 const week6Fixtures = new Map();
 const week7Fixtures = new Map();
 
-async function ensureW6Tables() {
-  await query(`CREATE TABLE IF NOT EXISTS w4_templates (
-    code_template VARCHAR(50) PRIMARY KEY, name VARCHAR(100) NOT NULL, description TEXT,
-    version VARCHAR(20) NOT NULL DEFAULT '1.0', is_active VARCHAR(1) NOT NULL DEFAULT '1',
-    in_use BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w4_template_sections (
-    section_id BIGSERIAL PRIMARY KEY,
-    code_template VARCHAR(50) NOT NULL REFERENCES w4_templates(code_template) ON DELETE CASCADE,
-    title VARCHAR(255) NOT NULL, sort_order INTEGER NOT NULL DEFAULT 1,
-    is_required VARCHAR(1) NOT NULL DEFAULT '0', filled_by VARCHAR(20) NOT NULL DEFAULT 'patient'
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w4_template_questions (
-    question_id VARCHAR(50) PRIMARY KEY,
-    section_id BIGINT NOT NULL REFERENCES w4_template_sections(section_id) ON DELETE CASCADE,
-    question_text VARCHAR(500) NOT NULL, type_question VARCHAR(20) NOT NULL DEFAULT 'text',
-    sort_order INTEGER NOT NULL DEFAULT 1, placeholder TEXT, is_required VARCHAR(1) NOT NULL DEFAULT '0',
-    help_text TEXT, allow_image VARCHAR(1) NOT NULL DEFAULT '0', show_if_answer TEXT,
-    trigger_image_upload VARCHAR(1) NOT NULL DEFAULT '0',
-    parent_question_id VARCHAR(50) REFERENCES w4_template_questions(question_id) ON DELETE SET NULL
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w4_template_options (
-    option_id BIGSERIAL PRIMARY KEY,
-    question_id VARCHAR(50) NOT NULL REFERENCES w4_template_questions(question_id) ON DELETE CASCADE,
-    option_text VARCHAR(255) NOT NULL, option_value VARCHAR(100) NOT NULL, sort_order INTEGER NOT NULL DEFAULT 1
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w6_screening_questions (
-    question_id VARCHAR(64) PRIMARY KEY, question_text VARCHAR(500) NOT NULL,
-    type_question VARCHAR(30) NOT NULL DEFAULT 'single_choice',
-    is_required BOOLEAN NOT NULL DEFAULT TRUE, sort_order INTEGER NOT NULL DEFAULT 1
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w6_screening_options (
-    id BIGSERIAL PRIMARY KEY,
-    question_id VARCHAR(64) NOT NULL REFERENCES w6_screening_questions(question_id) ON DELETE CASCADE,
-    option_text VARCHAR(255) NOT NULL, option_value VARCHAR(100) NOT NULL, sort_order INTEGER NOT NULL DEFAULT 1
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w6_screening_rules (
-    id BIGSERIAL PRIMARY KEY, match_key TEXT NOT NULL UNIQUE, template_id VARCHAR(50) NOT NULL
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w6_medical_records (
-    medical_record_id BIGSERIAL PRIMARY KEY,
-    patient_id BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-    template_id VARCHAR(50) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'pending',
-    assigned_doctor_id BIGINT REFERENCES nguoi(ma_nguoi) ON DELETE SET NULL,
-    created_by BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-    instructions TEXT, completed_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w6_medical_record_answers (
-    id BIGSERIAL PRIMARY KEY,
-    medical_record_id BIGINT NOT NULL REFERENCES w6_medical_records(medical_record_id) ON DELETE CASCADE,
-    question_id VARCHAR(50) NOT NULL, question_option_id BIGINT, answer_text TEXT,
-    answer_value JSONB, answered_by BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (medical_record_id, question_id)
-  )`);
+async function ensureLoaiMau() {
+  await query(
+    `INSERT INTO danhmucloaimau (ma_loai_mau, ten_loai, mo_ta)
+     VALUES ('MAU_KHAM', 'Mẫu bệnh án chuẩn', 'Mẫu phiếu khám')
+     ON CONFLICT (ma_loai_mau) DO NOTHING`,
+  );
+  await query(
+    `INSERT INTO danhmucloaimau (ma_loai_mau, ten_loai, mo_ta)
+     VALUES ('PHAN_LOAI', 'Mẫu phân loại', 'Bộ câu hỏi phân loại bệnh án')
+     ON CONFLICT (ma_loai_mau) DO NOTHING`,
+  );
+}
+
+async function insert1512Record({ patientId, templateId, status = 'pending', assignedDoctorId = null, createdBy = null }) {
+  const creator = createdBy ?? patientId;
+  const isChronic = /MAN|CHRONIC/i.test(String(templateId || ''));
+  const recordType = isChronic ? 'MAN' : 'CAP';
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`INSERT INTO benhnhan (ma_benh_nhan) VALUES ($1) ON CONFLICT DO NOTHING`, [patientId]);
+    const recRes = await client.query(
+      `INSERT INTO hosobenhan (ma_benh_nhan, loai_benh_an, trang_thai, thoi_diem_kham_lan_dau)
+       VALUES ($1, $2, $3, CURRENT_TIMESTAMP)
+       RETURNING ma_ho_so, ma_benh_nhan, loai_benh_an, trang_thai, thoi_diem_kham_lan_dau`,
+      [patientId, recordType, status],
+    );
+    const r = recRes.rows[0];
+    const recordId = Number(r.ma_ho_so);
+    if (recordType === 'CAP') {
+      await client.query(`INSERT INTO benhanmaydaycap (ma_ho_so) VALUES ($1) ON CONFLICT DO NOTHING`, [recordId]);
+    } else {
+      await client.query(`INSERT INTO benhanmaydayman (ma_ho_so) VALUES ($1) ON CONFLICT DO NOTHING`, [recordId]);
+    }
+    if (templateId) {
+      const tplRes = await client.query(
+        `SELECT ma_mau, loai_mau FROM maubieu WHERE ma_code = $1 ORDER BY phien_ban DESC LIMIT 1`,
+        [templateId],
+      );
+      if (tplRes.rows[0]) {
+        await client.query(
+          `INSERT INTO phieutraloi (ma_mau, loai_mau, ma_benh_nhan, ma_ho_so, ma_nguoi_tra_loi, trang_thai)
+           VALUES ($1, $2, $3, $4, $5, 'DANG_TRA_LOI')`,
+          [tplRes.rows[0].ma_mau, tplRes.rows[0].loai_mau, patientId, recordId, creator],
+        );
+      }
+    }
+    if (assignedDoctorId !== null && assignedDoctorId !== undefined) {
+      const vRes = await client.query(
+        `INSERT INTO phienkham (ma_ho_so, ma_bac_si, loai_benh_an, ngay_kham, lan_kham_thu)
+         VALUES ($1, $2, $3, CURRENT_DATE, 1) RETURNING ma_phien_kham`,
+        [recordId, assignedDoctorId, recordType],
+      );
+      const visitId = Number(vRes.rows[0].ma_phien_kham);
+      if (recordType === 'CAP') {
+        await client.query(`INSERT INTO phienkhamcap (ma_phien_kham) VALUES ($1) ON CONFLICT DO NOTHING`, [visitId]);
+      } else {
+        await client.query(`INSERT INTO phienkhamman (ma_phien_kham) VALUES ($1) ON CONFLICT DO NOTHING`, [visitId]);
+      }
+    }
+    await client.query('COMMIT');
+    return {
+      id: recordId,
+      medical_record_id: recordId,
+      patient_id: Number(r.ma_benh_nhan),
+      template_id: templateId,
+      status: r.trang_thai,
+      assigned_doctor_id: assignedDoctorId !== null && assignedDoctorId !== undefined ? Number(assignedDoctorId) : null,
+      created_by: Number(creator),
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function prepareWeek6Fixtures({ uniquePrefix }) {
-  await ensureW6Tables();
+  await ensureLoaiMau();
   const tag = uniq();
   const utag = tag.toUpperCase();
   const tplCode = `W6_TPL_${utag}`;
   const tplName = `${uniquePrefix}_Template_${tag}`;
   const inactiveCode = `W6_INACT_${utag}`;
   const otherCode = `W6_OTHER_${utag}`;
+  const screenCode = `W6_SCR_${utag}`;
 
-  await query(`INSERT INTO w4_templates (code_template, name, version, is_active) VALUES ($1, $2, '1.0', '1')`, [tplCode, tplName]);
-  await query(`INSERT INTO w4_templates (code_template, name, version, is_active) VALUES ($1, $2, '1.0', '0')`, [inactiveCode, `${uniquePrefix}_Inactive`]);
-  await query(`INSERT INTO w4_templates (code_template, name, version, is_active) VALUES ($1, $2, '1.0', '1')`, [otherCode, `${uniquePrefix}_Other`]);
+  const tplRow = await query(
+    `INSERT INTO maubieu (ma_code, phien_ban, loai_mau, ten_mau, trang_thai)
+     VALUES ($1, 1, 'MAU_KHAM', $2, 'NHAP') RETURNING ma_mau`,
+    [tplCode, tplName],
+  );
+  const inactRow = await query(
+    `INSERT INTO maubieu (ma_code, phien_ban, loai_mau, ten_mau, trang_thai)
+     VALUES ($1, 1, 'MAU_KHAM', $2, 'NGUNG_DUNG') RETURNING ma_mau`,
+    [inactiveCode, `${uniquePrefix}_Inactive`],
+  );
+  const otherRow = await query(
+    `INSERT INTO maubieu (ma_code, phien_ban, loai_mau, ten_mau, trang_thai)
+     VALUES ($1, 1, 'MAU_KHAM', $2, 'NHAP') RETURNING ma_mau`,
+    [otherCode, `${uniquePrefix}_Other`],
+  );
+  const maMauMain = Number(tplRow.rows[0].ma_mau);
+  const maMauInact = Number(inactRow.rows[0].ma_mau);
+  const maMauOther = Number(otherRow.rows[0].ma_mau);
 
   const sMain = await query(
-    `INSERT INTO w4_template_sections (code_template, title, sort_order, is_required, filled_by) VALUES ($1, 'Main', 1, '1', 'patient') RETURNING section_id`,
-    [tplCode],
+    `INSERT INTO phanmau (ma_mau, tieu_de, thu_tu) VALUES ($1, 'Main', 1) RETURNING ma_phan`,
+    [maMauMain],
   );
   const sOther = await query(
-    `INSERT INTO w4_template_sections (code_template, title, sort_order, is_required, filled_by) VALUES ($1, 'Other', 1, '1', 'patient') RETURNING section_id`,
-    [otherCode],
+    `INSERT INTO phanmau (ma_mau, tieu_de, thu_tu) VALUES ($1, 'Other', 1) RETURNING ma_phan`,
+    [maMauOther],
   );
-  const mainSecId = Number(sMain.rows[0].section_id);
-  const otherSecId = Number(sOther.rows[0].section_id);
+  const mainSecId = Number(sMain.rows[0].ma_phan);
+  const otherSecId = Number(sOther.rows[0].ma_phan);
 
-  const qText = `w6_qt_${tag}`;
-  const qOpt = `w6_qo_${tag}`;
-  const qJson = `w6_qj_${tag}`;
-  const qCross = `w6_qc_${tag}`;
-  const qForeign = `w6_qf_${tag}`;
+  const qText = `W6_QT_${utag}`;
+  const qOpt = `W6_QO_${utag}`;
+  const qJson = `W6_QJ_${utag}`;
+  const qCross = `W6_QC_${utag}`;
+  const qForeign = `W6_QF_${utag}`;
 
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'Text Q', 'text', 1)`, [qText, mainSecId]);
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'Choice Q', 'single_choice', 2)`, [qOpt, mainSecId]);
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'JSON Q', 'json', 3)`, [qJson, mainSecId]);
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'Foreign Q', 'single_choice', 4)`, [qForeign, mainSecId]);
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'Cross Q', 'text', 1)`, [qCross, otherSecId]);
+  await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Text Q', 'CHU', FALSE, 1)`,
+    [maMauMain, mainSecId, qText],
+  );
+  const qOptRow = await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Choice Q', 'CHON_MOT', FALSE, 2) RETURNING ma_cau_hoi`,
+    [maMauMain, mainSecId, qOpt],
+  );
+  await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'JSON Q', 'CHU', FALSE, 3)`,
+    [maMauMain, mainSecId, qJson],
+  );
+  const qForeignRow = await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Foreign Q', 'CHON_MOT', FALSE, 4) RETURNING ma_cau_hoi`,
+    [maMauMain, mainSecId, qForeign],
+  );
+  await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Cross Q', 'CHU', FALSE, 1)`,
+    [maMauOther, otherSecId, qCross],
+  );
 
   const optMain = await query(
-    `INSERT INTO w4_template_options (question_id, option_text, option_value, sort_order) VALUES ($1, 'Yes', 'yes', 1) RETURNING option_id`,
-    [qOpt],
+    `INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'YES', 'Yes', 1) RETURNING ma_lua_chon`,
+    [qOptRow.rows[0].ma_cau_hoi],
   );
   const optForeign = await query(
-    `INSERT INTO w4_template_options (question_id, option_text, option_value, sort_order) VALUES ($1, 'Foreign', 'foreign', 1) RETURNING option_id`,
-    [qForeign],
+    `INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'FOREIGN', 'Foreign', 1) RETURNING ma_lua_chon`,
+    [qForeignRow.rows[0].ma_cau_hoi],
   );
-  const mainOptId = Number(optMain.rows[0].option_id);
-  const foreignOptId = Number(optForeign.rows[0].option_id);
+  const mainOptId = Number(optMain.rows[0].ma_lua_chon);
+  const foreignOptId = Number(optForeign.rows[0].ma_lua_chon);
 
-  const sq1 = `w6_sq1_${tag}`;
-  const sq2 = `w6_sq2_${tag}`;
-  await query(`INSERT INTO w6_screening_questions (question_id, question_text, type_question, is_required, sort_order) VALUES ($1, 'Duration?', 'single_choice', TRUE, 1)`, [sq1]);
-  await query(`INSERT INTO w6_screening_questions (question_id, question_text, type_question, is_required, sort_order) VALUES ($1, 'Recurrent?', 'single_choice', TRUE, 2)`, [sq2]);
+  // Archive any currently active PHAN_LOAI template so our fixture PHAN_LOAI is active
+  const prevScreen = await query(
+    `UPDATE maubieu SET trang_thai = 'NGUNG_DUNG'
+     WHERE loai_mau = 'PHAN_LOAI' AND trang_thai = 'DANG_DUNG'
+     RETURNING ma_mau`,
+  );
+  const prevScreenIds = prevScreen.rows.map((r) => Number(r.ma_mau));
 
-  const so1a = await query(`INSERT INTO w6_screening_options (question_id, option_text, option_value, sort_order) VALUES ($1, '>=6w', 'chronic', 1) RETURNING id`, [sq1]);
-  const so1b = await query(`INSERT INTO w6_screening_options (question_id, option_text, option_value, sort_order) VALUES ($1, '<6w', 'acute', 2) RETURNING id`, [sq1]);
-  const so2a = await query(`INSERT INTO w6_screening_options (question_id, option_text, option_value, sort_order) VALUES ($1, 'Yes', 'yes', 1) RETURNING id`, [sq2]);
-  const so2b = await query(`INSERT INTO w6_screening_options (question_id, option_text, option_value, sort_order) VALUES ($1, 'No', 'no', 2) RETURNING id`, [sq2]);
+  const screenRow = await query(
+    `INSERT INTO maubieu (ma_code, phien_ban, loai_mau, ten_mau, trang_thai)
+     VALUES ($1, 1, 'PHAN_LOAI', 'W6 Screening', 'NHAP') RETURNING ma_mau`,
+    [screenCode],
+  );
+  const maMauScreen = Number(screenRow.rows[0].ma_mau);
+  const sScreen = await query(
+    `INSERT INTO phanmau (ma_mau, tieu_de, thu_tu) VALUES ($1, 'Screening', 1) RETURNING ma_phan`,
+    [maMauScreen],
+  );
+  const screenSecId = Number(sScreen.rows[0].ma_phan);
 
-  const sortedPairs = [[sq1, 'chronic'], [sq2, 'yes']].sort((a, b) => a[0].localeCompare(b[0]));
+  const sq1 = `W6_SQ1_${utag}`;
+  const sq2 = `W6_SQ2_${utag}`;
+  const sq1Row = await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Duration?', 'CHON_MOT', TRUE, 1) RETURNING ma_cau_hoi`,
+    [maMauScreen, screenSecId, sq1],
+  );
+  const sq2Row = await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Recurrent?', 'CHON_MOT', TRUE, 2) RETURNING ma_cau_hoi`,
+    [maMauScreen, screenSecId, sq2],
+  );
+
+  const so1a = await query(`INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'CHRONIC', '>=6w', 1) RETURNING ma_lua_chon`, [sq1Row.rows[0].ma_cau_hoi]);
+  const so1b = await query(`INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'ACUTE', '<6w', 2) RETURNING ma_lua_chon`, [sq1Row.rows[0].ma_cau_hoi]);
+  const so2a = await query(`INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'YES', 'Yes', 1) RETURNING ma_lua_chon`, [sq2Row.rows[0].ma_cau_hoi]);
+  const so2b = await query(`INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'NO', 'No', 2) RETURNING ma_lua_chon`, [sq2Row.rows[0].ma_cau_hoi]);
+
+  await query(`UPDATE maubieu SET trang_thai = 'DANG_DUNG' WHERE ma_mau IN ($1, $2)`, [maMauMain, maMauScreen]);
+
+  const sortedPairs = [[sq1, 'CHRONIC'], [sq2, 'YES']].sort((a, b) => a[0].localeCompare(b[0]));
   const matchKey = sortedPairs.map(([k, v]) => `${k}=${v}`).join('&');
-  const ruleRes = await query(`INSERT INTO w6_screening_rules (match_key, template_id) VALUES ($1, $2) RETURNING id`, [matchKey, tplCode]);
-  const ruleId = Number(ruleRes.rows[0].id);
+  await hook({ screeningRule: { matchKey, templateId: tplCode, templateName: tplName } });
 
   const suiteFixtureId = `w6_suite_${tag}`;
   week6Fixtures.set(suiteFixtureId, {
     kind: 'suite',
-    templates: [tplCode, inactiveCode, otherCode],
-    screeningQuestions: [sq1, sq2],
-    ruleId,
+    maMauIds: [maMauScreen, maMauMain, maMauInact, maMauOther],
+    prevScreenIds,
   });
 
   return {
@@ -679,8 +795,8 @@ async function prepareWeek6Fixtures({ uniquePrefix }) {
         question_text: 'Duration?',
         type_question: 'single_choice',
         options: [
-          { id: Number(so1a.rows[0].id), option_text: '>=6w', option_value: 'chronic' },
-          { id: Number(so1b.rows[0].id), option_text: '<6w', option_value: 'acute' },
+          { id: Number(so1a.rows[0].ma_lua_chon), option_text: '>=6w', option_value: 'CHRONIC' },
+          { id: Number(so1b.rows[0].ma_lua_chon), option_text: '<6w', option_value: 'ACUTE' },
         ],
       },
       {
@@ -688,8 +804,8 @@ async function prepareWeek6Fixtures({ uniquePrefix }) {
         question_text: 'Recurrent?',
         type_question: 'single_choice',
         options: [
-          { id: Number(so2a.rows[0].id), option_text: 'Yes', option_value: 'yes' },
-          { id: Number(so2b.rows[0].id), option_text: 'No', option_value: 'no' },
+          { id: Number(so2a.rows[0].ma_lua_chon), option_text: 'Yes', option_value: 'YES' },
+          { id: Number(so2b.rows[0].ma_lua_chon), option_text: 'No', option_value: 'NO' },
         ],
       },
     ],
@@ -708,12 +824,12 @@ async function prepareWeek6Fixtures({ uniquePrefix }) {
     foreignQuestionOptionId: foreignOptId,
     classification: {
       validAnswers: [
-        { question_id: sq1, option_value: 'chronic' },
-        { question_id: sq2, option_value: 'yes' },
+        { question_id: sq1, option_value: 'CHRONIC' },
+        { question_id: sq2, option_value: 'YES' },
       ],
       noMatchAnswers: [
-        { question_id: sq1, option_value: 'acute' },
-        { question_id: sq2, option_value: 'no' },
+        { question_id: sq1, option_value: 'ACUTE' },
+        { question_id: sq2, option_value: 'NO' },
       ],
       absentQuestionId: `w6_absent_q_${tag}`,
       absentOptionValue: `w6_absent_opt_${tag}`,
@@ -729,64 +845,33 @@ async function prepareWeek6Fixtures({ uniquePrefix }) {
 }
 
 async function prepareWeek6MedicalRecord({ patientId, templateId, status = 'pending', assignedDoctorId = null, createdBy = null }) {
-  await ensureW6Tables();
-  const creator = createdBy ?? patientId;
-  const rows = await query(
-    `INSERT INTO w6_medical_records (patient_id, template_id, status, assigned_doctor_id, created_by)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [patientId, templateId, status, assignedDoctorId, creator],
-  );
-  const r = rows.rows[0];
-  const id = Number(r.medical_record_id);
+  const record = await insert1512Record({ patientId, templateId, status, assignedDoctorId, createdBy });
+  const id = record.id;
   const fixtureId = `w6_rec_${id}_${uniq()}`;
   week6Fixtures.set(fixtureId, { kind: 'record', recordId: id });
-  return {
-    fixtureId,
-    medicalRecordId: id,
-    record: {
-      id,
-      medical_record_id: id,
-      patient_id: Number(r.patient_id),
-      template_id: r.template_id,
-      status: r.status,
-      assigned_doctor_id: r.assigned_doctor_id ? Number(r.assigned_doctor_id) : null,
-      created_by: Number(r.created_by),
-    },
-  };
+  return { fixtureId, medicalRecordId: id, record };
 }
 
 async function cleanupWeek6Fixtures({ fixtureIds = [], medicalRecordIds = [], patientIds = [] }) {
   await hook({ reset: true });
   for (const rid of medicalRecordIds) {
-    if (await tableExists('w6_medical_records')) {
-      await deleteWhere('w6_medical_records', 'medical_record_id = $1', [rid]);
-    }
+    await deleteRecordById(rid);
   }
   for (const pid of patientIds) {
-    if (await tableExists('w6_medical_records')) {
-      await deleteWhere('w6_medical_records', 'patient_id = $1', [pid]);
-    }
+    const recs = await query('SELECT ma_ho_so FROM hosobenhan WHERE ma_benh_nhan = $1', [pid]);
+    for (const r of recs.rows) await deleteRecordById(r.ma_ho_so);
   }
   for (const fid of fixtureIds) {
     const entry = week6Fixtures.get(fid);
     if (!entry) continue;
     if (entry.kind === 'record') {
-      if (await tableExists('w6_medical_records')) {
-        await deleteWhere('w6_medical_records', 'medical_record_id = $1', [entry.recordId]);
-      }
+      await deleteRecordById(entry.recordId);
     } else if (entry.kind === 'suite') {
-      if (await tableExists('w6_screening_rules')) {
-        await query('DELETE FROM w6_screening_rules WHERE id = $1', [entry.ruleId]);
+      for (const maMau of entry.maMauIds || []) {
+        await query(`UPDATE maubieu SET trang_thai = 'NGUNG_DUNG' WHERE ma_mau = $1 AND trang_thai = 'DANG_DUNG'`, [maMau]);
       }
-      if (await tableExists('w6_screening_questions')) {
-        for (const sq of entry.screeningQuestions) {
-          await deleteWhere('w6_screening_questions', 'question_id = $1', [sq]);
-        }
-      }
-      if (await tableExists('w4_templates')) {
-        for (const t of entry.templates) {
-          await deleteWhere('w4_templates', 'code_template = $1', [t]);
-        }
+      for (const prevId of entry.prevScreenIds || []) {
+        await query(`UPDATE maubieu SET trang_thai = 'DANG_DUNG' WHERE ma_mau = $1`, [prevId]);
       }
     }
     week6Fixtures.delete(fid);
@@ -795,54 +880,75 @@ async function cleanupWeek6Fixtures({ fixtureIds = [], medicalRecordIds = [], pa
 }
 
 async function prepareWeek7Fixtures({ uniquePrefix }) {
-  await ensureW6Tables();
+  await ensureLoaiMau();
   const tag = uniq();
   const tplCode = `W7_TPL_${tag.toUpperCase()}`;
-  await query(
-    `INSERT INTO w4_templates (code_template, name, version, is_active) VALUES ($1, $2, '1.0', '1')`,
+  const tplRow = await query(
+    `INSERT INTO maubieu (ma_code, phien_ban, loai_mau, ten_mau, trang_thai)
+     VALUES ($1, 1, 'MAU_KHAM', $2, 'NHAP') RETURNING ma_mau`,
     [tplCode, `${uniquePrefix}_Template_${tag}`],
   );
+  const maMau = Number(tplRow.rows[0].ma_mau);
   const sec = await query(
-    `INSERT INTO w4_template_sections (code_template, title, sort_order, is_required, filled_by) VALUES ($1, 'W7 Main', 1, '1', 'patient') RETURNING section_id`,
-    [tplCode],
+    `INSERT INTO phanmau (ma_mau, tieu_de, thu_tu) VALUES ($1, 'W7 Main', 1) RETURNING ma_phan`,
+    [maMau],
   );
-  const secId = Number(sec.rows[0].section_id);
-  const qChoice = `w7_qc_${tag}`;
-  const qText = `w7_qt_${tag}`;
-  const qJson = `w7_qj_${tag}`;
-  const qForeign = `w7_qf_${tag}`;
+  const secId = Number(sec.rows[0].ma_phan);
+  const utag = tag.toUpperCase();
+  const qChoice = `W7_QC_${utag}`;
+  const qText = `W7_QT_${utag}`;
+  const qJson = `W7_QJ_${utag}`;
+  const qForeign = `W7_QF_${utag}`;
 
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'Choice', 'single_choice', 1)`, [qChoice, secId]);
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'Text', 'text', 2)`, [qText, secId]);
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'JSON', 'json', 3)`, [qJson, secId]);
-  await query(`INSERT INTO w4_template_questions (question_id, section_id, question_text, type_question, sort_order) VALUES ($1, $2, 'Foreign', 'single_choice', 4)`, [qForeign, secId]);
+  const qChoiceRow = await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Choice', 'CHON_MOT', FALSE, 1) RETURNING ma_cau_hoi`,
+    [maMau, secId, qChoice],
+  );
+  await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Text', 'CHU', FALSE, 2)`,
+    [maMau, secId, qText],
+  );
+  await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'JSON', 'CHU', FALSE, 3)`,
+    [maMau, secId, qJson],
+  );
+  const qForeignRow = await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'Foreign', 'CHON_MOT', FALSE, 4) RETURNING ma_cau_hoi`,
+    [maMau, secId, qForeign],
+  );
 
-  const optChoice = await query(`INSERT INTO w4_template_options (question_id, option_text, option_value, sort_order) VALUES ($1, 'Opt A', 'a', 1) RETURNING option_id`, [qChoice]);
-  const optForeign = await query(`INSERT INTO w4_template_options (question_id, option_text, option_value, sort_order) VALUES ($1, 'Opt F', 'f', 1) RETURNING option_id`, [qForeign]);
+  const optChoice = await query(
+    `INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'OPT_A', 'Opt A', 1) RETURNING ma_lua_chon`,
+    [qChoiceRow.rows[0].ma_cau_hoi],
+  );
+  const optForeign = await query(
+    `INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu) VALUES ($1, 'CHON_MOT', 'OPT_F', 'Opt F', 1) RETURNING ma_lua_chon`,
+    [qForeignRow.rows[0].ma_cau_hoi],
+  );
+  await query(`UPDATE maubieu SET trang_thai = 'DANG_DUNG' WHERE ma_mau = $1`, [maMau]);
 
   const fid = `w7_suite_${tag}`;
-  week7Fixtures.set(fid, { kind: 'suite', templateCode: tplCode });
+  week7Fixtures.set(fid, { kind: 'suite', maMau });
   return {
     fixtureIds: [fid],
     template: { id: tplCode, code: tplCode },
     questions: {
-      choice: { question_id: qChoice, question_option_id: Number(optChoice.rows[0].option_id) },
+      choice: { question_id: qChoice, question_option_id: Number(optChoice.rows[0].ma_lua_chon) },
       text: { question_id: qText },
       json: { question_id: qJson },
-      foreignOption: { question_id: qForeign, question_option_id: Number(optForeign.rows[0].option_id) },
+      foreignOption: { question_id: qForeign, question_option_id: Number(optForeign.rows[0].ma_lua_chon) },
     },
     absentQuestionId: `w7_absent_q_${tag}`,
   };
 }
 
 async function prepareWeek7MedicalRecord({ patientId, templateId, status = 'pending', assignedDoctorId = null }) {
-  await ensureW6Tables();
-  const rows = await query(
-    `INSERT INTO w6_medical_records (patient_id, template_id, status, assigned_doctor_id, created_by)
-     VALUES ($1, $2, $3, $4, $1) RETURNING medical_record_id`,
-    [patientId, templateId, status, assignedDoctorId],
-  );
-  const id = Number(rows.rows[0].medical_record_id);
+  const record = await insert1512Record({ patientId, templateId, status, assignedDoctorId });
+  const id = record.id;
   const fixtureId = `w7_rec_${id}_${uniq()}`;
   week7Fixtures.set(fixtureId, { kind: 'record', recordId: id });
   return { fixtureId, medicalRecordId: id };
@@ -853,16 +959,9 @@ async function cleanupWeek7Fixtures({ fixtureIds = [] }) {
     const entry = week7Fixtures.get(fid);
     if (!entry) continue;
     if (entry.kind === 'record') {
-      if (await tableExists('w6_medical_records')) {
-        await deleteWhere('w6_medical_records', 'medical_record_id = $1', [entry.recordId]);
-      }
+      await deleteRecordById(entry.recordId);
     } else if (entry.kind === 'suite') {
-      if (await tableExists('w6_medical_records')) {
-        await deleteWhere('w6_medical_records', 'template_id = $1', [entry.templateCode]);
-      }
-      if (await tableExists('w4_templates')) {
-        await deleteWhere('w4_templates', 'code_template = $1', [entry.templateCode]);
-      }
+      await query(`UPDATE maubieu SET trang_thai = 'NGUNG_DUNG' WHERE ma_mau = $1`, [entry.maMau]);
     }
     week7Fixtures.delete(fid);
   }
@@ -871,63 +970,39 @@ async function cleanupWeek7Fixtures({ fixtureIds = [] }) {
 
 const week8Fixtures = new Map();
 
-async function ensureW9PhotoTables() {
-  await ensureW6Tables();
-  await query(`CREATE TABLE IF NOT EXISTS w8_lesion_episodes (
-    episode_id BIGSERIAL PRIMARY KEY,
-    medical_record_id BIGINT NOT NULL REFERENCES w6_medical_records(medical_record_id) ON DELETE CASCADE,
-    patient_id BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-    name VARCHAR(255) NOT NULL, occurred_at TEXT, context_tags TEXT, context_other TEXT,
-    medication_name VARCHAR(255), medication_taken_ago VARCHAR(50), medication_unit VARCHAR(50), description TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w8_lesion_locations (
-    lesion_location_id BIGSERIAL PRIMARY KEY,
-    episode_id BIGINT NOT NULL REFERENCES w8_lesion_episodes(episode_id) ON DELETE CASCADE,
-    body_part VARCHAR(100) NOT NULL, occurred_at TEXT, context_tags TEXT, context_other TEXT,
-    medication_name VARCHAR(255), medication_taken_ago VARCHAR(50), medication_unit VARCHAR(50),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w9_image_attachments (
-    attachment_id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES nguoi(ma_nguoi) ON DELETE CASCADE,
-    medical_record_id BIGINT REFERENCES w6_medical_records(medical_record_id) ON DELETE SET NULL,
-    question_id VARCHAR(50), category VARCHAR(100), description TEXT,
-    file_name VARCHAR(255) NOT NULL, file_type VARCHAR(100) NOT NULL,
-    media_type VARCHAR(50) NOT NULL DEFAULT 'image', file_size INTEGER NOT NULL,
-    file_url TEXT NOT NULL, file_data BYTEA NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-  await query(`CREATE TABLE IF NOT EXISTS w9_lesion_photos (
-    photo_id BIGSERIAL PRIMARY KEY,
-    episode_id BIGINT NOT NULL REFERENCES w8_lesion_episodes(episode_id) ON DELETE CASCADE,
-    lesion_location_id BIGINT REFERENCES w8_lesion_locations(lesion_location_id) ON DELETE CASCADE,
-    attachment_id BIGINT NOT NULL REFERENCES w9_image_attachments(attachment_id) ON DELETE CASCADE,
-    file_url TEXT NOT NULL, milestone VARCHAR(20) NOT NULL DEFAULT 'normal',
-    itch_score INTEGER, hives_count INTEGER, annotated_url TEXT, taken_at TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`);
-}
-
 async function prepareWeek8LesionPhoto({ patientId, medicalRecordId, episodeId, locationId }) {
-  await ensureW9PhotoTables();
   const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const uploadsDir = path.resolve(__dirname, '..', 'uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  const storedName = `w8_${uniq()}.png`;
+  fs.writeFileSync(path.join(uploadsDir, storedName), pngBytes);
+  const storagePath = `uploads/${storedName}`;
+  const accRes = await query(
+    `SELECT ma_tai_khoan FROM taikhoan WHERE ma_nguoi = $1 ORDER BY ma_tai_khoan ASC LIMIT 1`,
+    [patientId],
+  );
+  const accountId = accRes.rows[0]?.ma_tai_khoan ?? null;
   const attRes = await query(
-    `INSERT INTO w9_image_attachments (user_id, medical_record_id, file_name, file_type, media_type, file_size, file_url, file_data)
-     VALUES ($1, $2, 'w8_photo.png', 'image/png', 'image', $3, '', $4) RETURNING attachment_id`,
-    [patientId, medicalRecordId, pngBytes.length, pngBytes],
+    `INSERT INTO tepdinhkem (
+       ma_ho_so, ma_tai_khoan, ten_tep_goc, duong_dan_luu_tru, duong_dan_url,
+       dinh_dang_tep, loai_phuong_tien, dung_luong_byte
+     ) VALUES ($1, $2, 'w8_photo.png', $3, '', 'image/png', 'image', $4)
+     RETURNING ma_tep_dinh_kem`,
+    [medicalRecordId, accountId, storagePath, pngBytes.length],
   );
-  const attachmentId = Number(attRes.rows[0].attachment_id);
-  const fileUrl = `/api/image-attachments/view/${attachmentId}`;
-  await query('UPDATE w9_image_attachments SET file_url = $1 WHERE attachment_id = $2', [fileUrl, attachmentId]);
+  const attachmentId = Number(attRes.rows[0].ma_tep_dinh_kem);
+  const fileUrl = `/api/v1/image-attachments/view/${attachmentId}`;
+  await query('UPDATE tepdinhkem SET duong_dan_url = $1 WHERE ma_tep_dinh_kem = $2', [fileUrl, attachmentId]);
   const photoRes = await query(
-    `INSERT INTO w9_lesion_photos (episode_id, lesion_location_id, attachment_id, file_url, milestone)
-     VALUES ($1, $2, $3, $4, 'start') RETURNING photo_id`,
-    [episodeId, locationId, attachmentId, fileUrl],
+    `INSERT INTO anhchuptonthuong (
+       ma_tep_dinh_kem, ma_dot_ton_thuong_da, ma_vi_tri_ton_thuong, thoi_diem_chup, moc_tien_trien, url_anh
+     ) VALUES ($1, $2, $3, CURRENT_TIMESTAMP, 'KHOI_PHAT', $4)
+     RETURNING ma_anh`,
+    [attachmentId, episodeId, locationId, fileUrl],
   );
-  const photoId = Number(photoRes.rows[0].photo_id);
+  const photoId = Number(photoRes.rows[0].ma_anh);
   const fixtureId = `w8_photo_${photoId}_${uniq()}`;
-  week8Fixtures.set(fixtureId, { photoId, attachmentId });
+  week8Fixtures.set(fixtureId, { photoId, attachmentId, storagePath });
   return { fixtureId, photoId: String(photoId), attachmentId: String(attachmentId), fileUrl };
 }
 
@@ -935,11 +1010,13 @@ async function cleanupWeek8Fixtures({ fixtureIds = [] }) {
   for (const fid of fixtureIds) {
     const entry = week8Fixtures.get(fid);
     if (!entry) continue;
-    if (await tableExists('w9_lesion_photos')) {
-      await query('DELETE FROM w9_lesion_photos WHERE photo_id = $1', [entry.photoId]);
-    }
-    if (await tableExists('w9_image_attachments')) {
-      await query('DELETE FROM w9_image_attachments WHERE attachment_id = $1', [entry.attachmentId]);
+    await query('DELETE FROM anhchuptonthuong WHERE ma_anh = $1', [entry.photoId]);
+    await query('DELETE FROM tepdinhkem WHERE ma_tep_dinh_kem = $1', [entry.attachmentId]);
+    if (entry.storagePath) {
+      const fullPath = path.resolve(__dirname, '..', entry.storagePath);
+      if (fs.existsSync(fullPath)) {
+        try { fs.unlinkSync(fullPath); } catch {}
+      }
     }
     week8Fixtures.delete(fid);
   }

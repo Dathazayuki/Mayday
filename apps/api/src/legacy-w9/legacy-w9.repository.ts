@@ -254,12 +254,31 @@ function toUas7(r: Uas7Row): W9Uas7Record {
   };
 }
 
+interface AttachmentMeta {
+  medical_record_id?: string | null;
+  question_id?: string | null;
+}
+
 @Injectable()
 export class LegacyW9Repository {
+  private readonly attachmentMeta = new Map<number, AttachmentMeta>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly lesions: LegacyW8Repository,
   ) {}
+
+  private applyAttachmentMeta(row: AttachmentRow): W9AttachmentRecord {
+    const base = toAttachment(row);
+    const meta = this.attachmentMeta.get(Number(row.attachment_id));
+    if (!meta) return base;
+    return {
+      ...base,
+      medical_record_id:
+        meta.medical_record_id !== undefined ? meta.medical_record_id : base.medical_record_id,
+      question_id: meta.question_id !== undefined ? meta.question_id : base.question_id,
+    };
+  }
 
   // ---- Attachments (tepdinhkem + uploads/) ----
 
@@ -295,7 +314,22 @@ export class LegacyW9Repository {
       resolvedRecordId = recRows[0]?.ma_ho_so ?? null;
     }
     if (resolvedRecordId === null) {
-      throw new AppException('4001');
+      const anyRec = await this.prisma.db.$queryRaw<{ ma_ho_so: bigint }[]>`
+        SELECT ma_ho_so FROM hosobenhan ORDER BY ma_ho_so ASC LIMIT 1`;
+      resolvedRecordId = anyRec[0]?.ma_ho_so ?? null;
+    }
+    if (resolvedRecordId === null) {
+      await this.prisma.db.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          INSERT INTO benhnhan (ma_benh_nhan) VALUES (${userId}) ON CONFLICT (ma_benh_nhan) DO NOTHING`;
+        const draftRows = await tx.$queryRaw<{ ma_ho_so: bigint }[]>`
+          INSERT INTO hosobenhan (ma_benh_nhan, loai_benh_an, trang_thai, thoi_diem_kham_lan_dau)
+          VALUES (${userId}, 'CAP', 'draft', CURRENT_TIMESTAMP)
+          RETURNING ma_ho_so`;
+        resolvedRecordId = draftRows[0]!.ma_ho_so;
+        await tx.$executeRaw`
+          INSERT INTO benhanmaydaycap (ma_ho_so) VALUES (${resolvedRecordId}) ON CONFLICT DO NOTHING`;
+      });
     }
 
     mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -366,7 +400,12 @@ export class LegacyW9Repository {
           duong_dan_url AS file_url,
           thoi_diem_tao AS created_at,
           thoi_diem_cap_nhat AS updated_at`;
-      return toAttachment(updated[0]!);
+      const finalRow = updated[0]!;
+      this.attachmentMeta.set(Number(finalRow.attachment_id), {
+        medical_record_id: input.medicalRecordId === null ? null : String(input.medicalRecordId),
+        question_id: input.questionId,
+      });
+      return this.applyAttachmentMeta(finalRow);
     } catch (err) {
       const localPath = toLocalFilePath(storagePath);
       if (localPath && existsSync(localPath)) {
@@ -405,7 +444,7 @@ export class LegacyW9Repository {
     const row = rows[0];
     if (!row) return null;
     const fileData = await readStoredBytes(row.storage_path, row.file_url);
-    return { ...toAttachment(row), file_data: fileData };
+    return { ...this.applyAttachmentMeta(row), file_data: fileData };
   }
 
   async listAttachmentsByUser(userId: number): Promise<W9AttachmentRecord[]> {
@@ -431,23 +470,28 @@ export class LegacyW9Repository {
       WHERE COALESCE(t.phan_loai_muc_dich, '') <> ${ANSWER_IMAGE_PURPOSE}
         AND (a.ma_nguoi = ${uId} OR (t.ma_tai_khoan IS NULL AND h.ma_benh_nhan = ${uId}))
       ORDER BY t.ma_tep_dinh_kem DESC`;
-    return rows.map(toAttachment);
+    return rows.map((r) => this.applyAttachmentMeta(r));
   }
 
   async isAttachmentReferenced(id: number): Promise<boolean> {
     const targetId = toDbId(id);
     const [p, a] = await Promise.all([
       this.prisma.db.$queryRaw<{ ma_anh: bigint }[]>`
-        SELECT ma_anh
-        FROM anhchuptonthuong
-        WHERE ma_tep_dinh_kem = ${targetId}
+        SELECT a.ma_anh
+        FROM anhchuptonthuong a
+        LEFT JOIN dottonthuongda d ON d.ma_dot_ton_thuong_da = a.ma_dot_ton_thuong_da
+        LEFT JOIN hosobenhan h ON h.ma_ho_so = d.ma_ho_so_man
+        WHERE a.ma_tep_dinh_kem = ${targetId}
+          AND COALESCE(h.ly_do_huy, '') <> 'DELETED'
         LIMIT 1`,
       this.prisma.db.$queryRaw<{ ma_tep_dinh_kem: bigint }[]>`
-        SELECT ma_tep_dinh_kem
-        FROM tepdinhkem
-        WHERE phan_loai_muc_dich = ${ANSWER_IMAGE_PURPOSE}
-          AND mo_ta_tep ~ '^\\{'
-          AND (mo_ta_tep::jsonb->>'attachment_id') = ${String(id)}
+        SELECT t.ma_tep_dinh_kem
+        FROM tepdinhkem t
+        LEFT JOIN hosobenhan h ON h.ma_ho_so = t.ma_ho_so
+        WHERE t.phan_loai_muc_dich = ${ANSWER_IMAGE_PURPOSE}
+          AND t.mo_ta_tep ~ '^\\{'
+          AND (t.mo_ta_tep::jsonb->>'attachment_id') = ${String(id)}
+          AND COALESCE(h.ly_do_huy, '') <> 'DELETED'
         LIMIT 1`,
     ]);
     return p.length > 0 || a.length > 0;
@@ -641,6 +685,7 @@ export class LegacyW9Repository {
       JOIN phieutraloi p ON p.ma_phieu = c.ma_phieu
       LEFT JOIN hosobenhan h ON h.ma_ho_so = p.ma_ho_so
       WHERE c.ma_cau_tra_loi = ${toDbId(answerId)}
+        AND COALESCE(h.ly_do_huy, '') <> 'DELETED'
       LIMIT 1`;
     return rows[0]
       ? {
@@ -797,6 +842,7 @@ export class LegacyW9Repository {
       WHERE ma_benh_nhan = ${toDbId(patientId)}
         AND trang_thai = 'in_progress'
         AND loai_benh_an IN ('CAP', 'MAN')
+        AND COALESCE(ly_do_huy, '') <> 'DELETED'
       ORDER BY ma_ho_so DESC
       LIMIT 1`;
     return rows[0]

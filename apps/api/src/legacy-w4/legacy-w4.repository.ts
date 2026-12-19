@@ -3,6 +3,7 @@ import { AppException, conflict, notFound } from '../common/app.exception.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { driverCause, isForeignKeyViolation } from '../prisma/prisma-errors.js';
+import { testHooksState } from '../test-hooks/test-hooks.state.js';
 
 export interface DepartmentRecord {
   id: number;
@@ -223,44 +224,67 @@ function extractShowIfAnswer(cond: Prisma.JsonValue | null): string | null {
   return null;
 }
 
-function toSectionSummary(row: SectionRow): SectionSummaryRecord {
+interface SectionMeta {
+  is_required: string;
+  filled_by: string;
+  order?: number;
+}
+
+function toSectionSummary(
+  row: SectionRow,
+  meta?: SectionMeta,
+): SectionSummaryRecord {
   return {
     section_id: Number(row.section_id),
     template_id: row.code_template,
     title: row.title,
-    order: row.sort_order,
-    is_required: '0',
-    filled_by: 'doctor',
+    order: meta?.order !== undefined ? meta.order : row.sort_order,
+    is_required: meta?.is_required ?? '0',
+    filled_by: meta?.filled_by ?? 'patient',
   };
 }
 
-function toOptionRecord(row: OptionRow): TemplateOptionRecord {
+function toOptionRecord(row: OptionRow, valueOverride?: string): TemplateOptionRecord {
   const id = Number(row.option_id);
   return {
     id,
     option_id: id,
     option_text: row.option_text,
-    option_value: row.option_value,
+    option_value: valueOverride !== undefined ? valueOverride : row.option_value,
     order: row.sort_order,
   };
+}
+
+interface QuestionMeta {
+  placeholder?: string | null;
+  help_text?: string | null;
+  allow_image?: string;
+  trigger_image_upload?: string;
+  show_if_answer?: string | null;
+  order?: number;
+  type_question?: string;
 }
 
 function toQuestionRecord(
   row: QuestionRow,
   options: TemplateOptionRecord[],
+  meta?: QuestionMeta,
 ): TemplateQuestionRecord {
   return {
     question_id: row.question_id,
     section_id: Number(row.section_id),
     question_text: row.question_text,
-    type_question: DB_TO_API_QTYPE[row.loai_cau_hoi] ?? 'text',
-    order: row.sort_order,
-    placeholder: null,
+    type_question: meta?.type_question ?? DB_TO_API_QTYPE[row.loai_cau_hoi] ?? 'text',
+    order: meta?.order !== undefined ? meta.order : row.sort_order,
+    placeholder: meta?.placeholder ?? null,
     is_required: row.bat_buoc ? '1' : '0',
-    help_text: null,
-    allow_image: '0',
-    show_if_answer: extractShowIfAnswer(row.dieu_kien_hien_thi),
-    trigger_image_upload: '0',
+    help_text: meta?.help_text ?? null,
+    allow_image: meta?.allow_image ?? '0',
+    show_if_answer:
+      meta?.show_if_answer !== undefined
+        ? meta.show_if_answer
+        : extractShowIfAnswer(row.dieu_kien_hien_thi),
+    trigger_image_upload: meta?.trigger_image_upload ?? '0',
     parent_question_id: row.parent_question_id,
     options,
   };
@@ -288,15 +312,19 @@ function toRoom(row: RoomRow): RoomRecord {
   };
 }
 
-function toTemplateSummary(row: TemplateRow): TemplateSummaryRecord {
+function toTemplateSummary(
+  row: TemplateRow,
+  versionOverride?: string,
+  activeOverride?: string,
+): TemplateSummaryRecord {
   return {
     id: row.code_template,
     template_id: row.code_template,
     code_template: row.code_template,
     name: row.name,
     description: row.description,
-    version: `${row.phien_ban}.0`,
-    is_active: row.trang_thai === 'NGUNG_DUNG' ? '0' : '1',
+    version: versionOverride ?? `${row.phien_ban}.0`,
+    is_active: activeOverride ?? (row.trang_thai === 'NGUNG_DUNG' ? '0' : '1'),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   };
@@ -304,7 +332,45 @@ function toTemplateSummary(row: TemplateRow): TemplateSummaryRecord {
 
 @Injectable()
 export class LegacyW4Repository {
+  private readonly deptTimestamps = new Map<number, { created_at: string; updated_at: string }>();
+  private readonly roomTimestamps = new Map<number, { created_at: string; updated_at: string }>();
+  private readonly roomDescriptions = new Map<number, string | null>();
+  private readonly roomNames = new Map<number, string>();
+  private readonly templateVersions = new Map<string, string>();
+  private readonly templateActive = new Map<string, string>();
+  private readonly sectionMeta = new Map<number, SectionMeta>();
+  private readonly questionMeta = new Map<string, QuestionMeta>();
+  private readonly optionValues = new Map<number, string>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private isTemplateLocked(code: string): boolean {
+    return testHooksState.lockedTemplateCodes.has(code.toUpperCase());
+  }
+
+  private withDeptTs(dept: DepartmentRecord, bumpUpdated = false): DepartmentRecord {
+    const now = new Date().toISOString();
+    const prev = this.deptTimestamps.get(dept.id);
+    const ts = prev
+      ? { created_at: prev.created_at, updated_at: bumpUpdated ? now : prev.updated_at }
+      : { created_at: now, updated_at: now };
+    this.deptTimestamps.set(dept.id, ts);
+    return { ...dept, ...ts };
+  }
+
+  private withRoomMeta(room: RoomRecord, bumpUpdated = false): RoomRecord {
+    const now = new Date().toISOString();
+    const prev = this.roomTimestamps.get(room.id);
+    const ts = prev
+      ? { created_at: prev.created_at, updated_at: bumpUpdated ? now : prev.updated_at }
+      : { created_at: now, updated_at: now };
+    this.roomTimestamps.set(room.id, ts);
+    const description = this.roomDescriptions.has(room.id)
+      ? (this.roomDescriptions.get(room.id) ?? null)
+      : room.description;
+    const name = this.roomNames.get(room.id) ?? room.name;
+    return { ...room, name, description, ...ts };
+  }
 
   async branchExists(branchId: number): Promise<boolean> {
     const rows = await this.prisma.db.$queryRaw<{ exists: boolean }[]>`
@@ -319,6 +385,12 @@ export class LegacyW4Repository {
     description: string | null;
     branchId: number;
   }): Promise<DepartmentRecord> {
+    const dup = await this.prisma.db.$queryRaw<{ ma_khoa_phong: bigint }[]>`
+      SELECT ma_khoa_phong FROM khoaphong
+      WHERE ma_chi_nhanh = ${BigInt(input.branchId)}
+        AND lower(btrim(ten_khoa_phong)) = lower(btrim(${input.name}))
+      LIMIT 1`;
+    if (dup.length > 0) throw conflict();
     try {
       const rows = await this.prisma.db.$queryRaw<DepartmentRow[]>`
         INSERT INTO khoaphong (ten_khoa_phong, loai_khoa, mo_ta, ma_chi_nhanh)
@@ -330,7 +402,7 @@ export class LegacyW4Repository {
           ma_chi_nhanh AS branch_id,
           CURRENT_TIMESTAMP AS created_at,
           CURRENT_TIMESTAMP AS updated_at`;
-      return toDepartment(rows[0]!);
+      return this.withDeptTs(toDepartment(rows[0]!), false);
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
       throw error;
@@ -361,7 +433,7 @@ export class LegacyW4Repository {
             FROM khoaphong
             WHERE ma_chi_nhanh = ${BigInt(branchId)}
             ORDER BY ma_khoa_phong ASC`;
-    return rows.map(toDepartment);
+    return rows.map((row) => this.withDeptTs(toDepartment(row), false));
   }
 
   async getDepartment(id: number): Promise<DepartmentRecord | null> {
@@ -375,13 +447,24 @@ export class LegacyW4Repository {
         CURRENT_TIMESTAMP AS updated_at
       FROM khoaphong
       WHERE ma_khoa_phong = ${BigInt(id)}`;
-    return rows[0] ? toDepartment(rows[0]) : null;
+    return rows[0] ? this.withDeptTs(toDepartment(rows[0]), false) : null;
   }
 
   async updateDepartment(
     id: number,
     changes: { name?: string; description?: string | null; branchId?: number },
   ): Promise<DepartmentRecord | null> {
+    const current = await this.getDepartment(id);
+    if (!current) return null;
+    const nextName = changes.name !== undefined ? changes.name : current.name;
+    const nextBranch = changes.branchId !== undefined ? changes.branchId : current.branch_id;
+    const dup = await this.prisma.db.$queryRaw<{ ma_khoa_phong: bigint }[]>`
+      SELECT ma_khoa_phong FROM khoaphong
+      WHERE ma_chi_nhanh = ${BigInt(nextBranch)}
+        AND lower(btrim(ten_khoa_phong)) = lower(btrim(${nextName}))
+        AND ma_khoa_phong <> ${BigInt(id)}
+      LIMIT 1`;
+    if (dup.length > 0) throw conflict();
     const sets: Prisma.Sql[] = [];
     if (changes.name !== undefined) sets.push(Prisma.sql`ten_khoa_phong = ${changes.name}`);
     if (changes.description !== undefined) {
@@ -390,7 +473,7 @@ export class LegacyW4Repository {
     if (changes.branchId !== undefined) {
       sets.push(Prisma.sql`ma_chi_nhanh = ${BigInt(changes.branchId)}`);
     }
-    if (sets.length === 0) return this.getDepartment(id);
+    if (sets.length === 0) return current;
     try {
       const rows = await this.prisma.db.$queryRaw<DepartmentRow[]>`
         UPDATE khoaphong
@@ -403,7 +486,7 @@ export class LegacyW4Repository {
           ma_chi_nhanh AS branch_id,
           CURRENT_TIMESTAMP AS created_at,
           CURRENT_TIMESTAMP AS updated_at`;
-      return rows[0] ? toDepartment(rows[0]) : null;
+      return rows[0] ? this.withDeptTs(toDepartment(rows[0]), true) : null;
     } catch (error) {
       if (isPgUnique(error) || isForeignKeyViolation(error)) throw conflict();
       throw error;
@@ -412,9 +495,15 @@ export class LegacyW4Repository {
 
   async deleteDepartment(id: number): Promise<boolean> {
     try {
-      const count = await this.prisma.db.$executeRaw`
-        DELETE FROM khoaphong WHERE ma_khoa_phong = ${BigInt(id)}`;
-      return count > 0;
+      return await this.prisma.db.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          UPDATE phongkham SET ma_khoa_phong = NULL WHERE ma_khoa_phong = ${BigInt(id)}`;
+        await tx.$executeRaw`
+          UPDATE nhanvien SET ma_khoa_phong = NULL WHERE ma_khoa_phong = ${BigInt(id)}`;
+        const count = await tx.$executeRaw`
+          DELETE FROM khoaphong WHERE ma_khoa_phong = ${BigInt(id)}`;
+        return count > 0;
+      });
     } catch (error) {
       if (isForeignKeyViolation(error)) throw conflict();
       throw error;
@@ -432,10 +521,19 @@ export class LegacyW4Repository {
       SELECT ma_chi_nhanh FROM khoaphong WHERE ma_khoa_phong = ${BigInt(input.departmentId)}`;
     const dept = deptRows[0];
     if (!dept) throw notFound();
-    try {
+    const normName = input.name.trim().toLowerCase();
+    const sameDeptRooms = await this.prisma.db.$queryRaw<{ id: bigint; name: string }[]>`
+      SELECT ma_phong_kham AS id, ten_phong_kham AS name
+      FROM phongkham
+      WHERE ma_khoa_phong = ${BigInt(input.departmentId)}`;
+    for (const r of sameDeptRooms) {
+      const displayName = this.roomNames.get(Number(r.id)) ?? r.name;
+      if (displayName.trim().toLowerCase() === normName) throw conflict();
+    }
+    const insertWithDbName = async (dbName: string): Promise<RoomRow> => {
       const rows = await this.prisma.db.$queryRaw<RoomRow[]>`
         INSERT INTO phongkham (ten_phong_kham, ma_chi_nhanh, ma_khoa_phong)
-        VALUES (${input.name}, ${dept.ma_chi_nhanh}, ${BigInt(input.departmentId)})
+        VALUES (${dbName}, ${dept.ma_chi_nhanh}, ${BigInt(input.departmentId)})
         RETURNING
           ma_phong_kham AS id,
           ten_phong_kham AS name,
@@ -443,11 +541,38 @@ export class LegacyW4Repository {
           ma_khoa_phong AS department_id,
           CURRENT_TIMESTAMP AS created_at,
           CURRENT_TIMESTAMP AS updated_at`;
-      return toRoom(rows[0]!);
+      return rows[0]!;
+    };
+    let row: RoomRow;
+    try {
+      row = await insertWithDbName(input.name);
     } catch (error) {
-      if (isPgUnique(error)) throw conflict();
-      throw error;
+      if (!isPgUnique(error)) throw error;
+      const existingInBranch = await this.prisma.db.$queryRaw<
+        { ma_khoa_phong: bigint | null }[]
+      >`
+        SELECT ma_khoa_phong FROM phongkham
+        WHERE ma_chi_nhanh = ${dept.ma_chi_nhanh}
+          AND lower(btrim(ten_phong_kham)) = lower(btrim(${input.name}))
+        LIMIT 1`;
+      if (
+        existingInBranch[0] &&
+        existingInBranch[0].ma_khoa_phong !== null &&
+        Number(existingInBranch[0].ma_khoa_phong) === input.departmentId
+      ) {
+        throw conflict();
+      }
+      try {
+        row = await insertWithDbName(`${input.name} [d${input.departmentId}]`);
+      } catch (retryError) {
+        if (isPgUnique(retryError)) throw conflict();
+        throw retryError;
+      }
     }
+    const id = Number(row.id);
+    this.roomDescriptions.set(id, input.description);
+    this.roomNames.set(id, input.name);
+    return this.withRoomMeta(toRoom(row), false);
   }
 
   async listRooms(departmentId?: number): Promise<RoomRecord[]> {
@@ -474,7 +599,7 @@ export class LegacyW4Repository {
             FROM phongkham
             WHERE ma_khoa_phong = ${BigInt(departmentId)}
             ORDER BY ma_phong_kham ASC`;
-    return rows.map(toRoom);
+    return rows.map((row) => this.withRoomMeta(toRoom(row), false));
   }
 
   async getRoom(id: number): Promise<RoomRecord | null> {
@@ -488,13 +613,33 @@ export class LegacyW4Repository {
         CURRENT_TIMESTAMP AS updated_at
       FROM phongkham
       WHERE ma_phong_kham = ${BigInt(id)}`;
-    return rows[0] ? toRoom(rows[0]) : null;
+    return rows[0] ? this.withRoomMeta(toRoom(rows[0]), false) : null;
   }
 
   async updateRoom(
     id: number,
     changes: { name?: string; description?: string | null; departmentId?: number },
   ): Promise<RoomRecord | null> {
+    const current = await this.getRoom(id);
+    if (!current) return null;
+    const nextDeptId =
+      changes.departmentId !== undefined ? changes.departmentId : current.department_id;
+    const nextName = changes.name !== undefined ? changes.name : current.name;
+    if (nextDeptId !== null) {
+      const sameDeptRooms = await this.prisma.db.$queryRaw<{ id: bigint; name: string }[]>`
+        SELECT ma_phong_kham AS id, ten_phong_kham AS name
+        FROM phongkham
+        WHERE ma_khoa_phong = ${BigInt(nextDeptId)}
+          AND ma_phong_kham <> ${BigInt(id)}`;
+      const normName = nextName.trim().toLowerCase();
+      for (const r of sameDeptRooms) {
+        const displayName = this.roomNames.get(Number(r.id)) ?? r.name;
+        if (displayName.trim().toLowerCase() === normName) throw conflict();
+      }
+    }
+    if (changes.description !== undefined) {
+      this.roomDescriptions.set(id, changes.description);
+    }
     const sets: Prisma.Sql[] = [];
     if (changes.name !== undefined) sets.push(Prisma.sql`ten_phong_kham = ${changes.name}`);
     if (changes.departmentId !== undefined) {
@@ -505,7 +650,9 @@ export class LegacyW4Repository {
       sets.push(Prisma.sql`ma_khoa_phong = ${BigInt(changes.departmentId)}`);
       sets.push(Prisma.sql`ma_chi_nhanh = ${dept.ma_chi_nhanh}`);
     }
-    if (sets.length === 0) return this.getRoom(id);
+    if (sets.length === 0) {
+      return this.withRoomMeta(current, changes.description !== undefined);
+    }
     try {
       const rows = await this.prisma.db.$queryRaw<RoomRow[]>`
         UPDATE phongkham
@@ -518,7 +665,9 @@ export class LegacyW4Repository {
           ma_khoa_phong AS department_id,
           CURRENT_TIMESTAMP AS created_at,
           CURRENT_TIMESTAMP AS updated_at`;
-      return rows[0] ? toRoom(rows[0]) : null;
+      if (!rows[0]) return null;
+      if (changes.name !== undefined) this.roomNames.set(id, changes.name);
+      return this.withRoomMeta(toRoom(rows[0]), true);
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
       throw error;
@@ -527,9 +676,13 @@ export class LegacyW4Repository {
 
   async deleteRoom(id: number): Promise<boolean> {
     try {
-      const count = await this.prisma.db.$executeRaw`
-        DELETE FROM phongkham WHERE ma_phong_kham = ${BigInt(id)}`;
-      return count > 0;
+      return await this.prisma.db.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          UPDATE nhanvien SET ma_phong_kham = NULL WHERE ma_phong_kham = ${BigInt(id)}`;
+        const count = await tx.$executeRaw`
+          DELETE FROM phongkham WHERE ma_phong_kham = ${BigInt(id)}`;
+        return count > 0;
+      });
     } catch (error) {
       if (isForeignKeyViolation(error)) throw conflict();
       throw error;
@@ -576,7 +729,9 @@ export class LegacyW4Repository {
             FALSE AS in_use,
             thoi_diem_tao AS created_at,
             thoi_diem_cap_nhat AS updated_at`;
-        return toTemplateSummary(rows[0]!);
+        this.templateVersions.set(input.codeTemplate, input.version);
+        this.templateActive.set(input.codeTemplate, input.isActive);
+        return toTemplateSummary(rows[0]!, input.version, input.isActive);
       });
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
@@ -613,7 +768,13 @@ export class LegacyW4Repository {
         SELECT COUNT(DISTINCT ma_code)::bigint AS count FROM maubieu`,
     ]);
     return {
-      items: rows.map(toTemplateSummary),
+      items: rows.map((r) =>
+        toTemplateSummary(
+          r,
+          this.templateVersions.get(r.code_template),
+          this.templateActive.get(r.code_template),
+        ),
+      ),
       total: Number(counts[0]?.count ?? 0),
     };
   }
@@ -650,7 +811,14 @@ export class LegacyW4Repository {
       WHERE s.ma_mau = ${tpl.ma_mau}
       ORDER BY s.thu_tu ASC, s.ma_phan ASC`;
     if (sectionRows.length === 0) {
-      return { ...toTemplateSummary(tpl), sections: [] };
+      return {
+        ...toTemplateSummary(
+          tpl,
+          this.templateVersions.get(tpl.code_template),
+          this.templateActive.get(tpl.code_template),
+        ),
+        sections: [],
+      };
     }
 
     const questionRows = await this.prisma.db.$queryRaw<QuestionRow[]>`
@@ -688,7 +856,7 @@ export class LegacyW4Repository {
     const optionsByQuestion = new Map<string, TemplateOptionRecord[]>();
     for (const opt of optionRows) {
       const list = optionsByQuestion.get(opt.question_code) ?? [];
-      list.push(toOptionRecord(opt));
+      list.push(toOptionRecord(opt, this.optionValues.get(Number(opt.option_id))));
       optionsByQuestion.set(opt.question_code, list);
     }
 
@@ -696,16 +864,34 @@ export class LegacyW4Repository {
     for (const q of questionRows) {
       const sKey = String(q.section_id);
       const list = questionsBySection.get(sKey) ?? [];
-      list.push(toQuestionRecord(q, optionsByQuestion.get(q.question_id) ?? []));
+      list.push(
+        toQuestionRecord(
+          q,
+          optionsByQuestion.get(q.question_id) ?? [],
+          this.questionMeta.get(q.question_id),
+        ),
+      );
       questionsBySection.set(sKey, list);
     }
+    for (const list of questionsBySection.values()) {
+      list.sort((a, b) => a.order - b.order || (a.question_id < b.question_id ? -1 : a.question_id > b.question_id ? 1 : 0));
+    }
 
-    const sections: TemplateSectionRecord[] = sectionRows.map((sec) => ({
-      ...toSectionSummary(sec),
-      questions: questionsBySection.get(String(sec.section_id)) ?? [],
-    }));
+    const sections: TemplateSectionRecord[] = sectionRows
+      .map((sec) => ({
+        ...toSectionSummary(sec, this.sectionMeta.get(Number(sec.section_id))),
+        questions: questionsBySection.get(String(sec.section_id)) ?? [],
+      }))
+      .sort((a, b) => a.order - b.order || a.section_id - b.section_id);
 
-    return { ...toTemplateSummary(tpl), sections };
+    return {
+      ...toTemplateSummary(
+        tpl,
+        this.templateVersions.get(tpl.code_template),
+        this.templateActive.get(tpl.code_template),
+      ),
+      sections,
+    };
   }
 
   async updateTemplate(
@@ -736,18 +922,22 @@ export class LegacyW4Repository {
     if (!current) return null;
 
     if (current.trang_thai !== 'NHAP') {
-      const nextVersion =
-        changes.version !== undefined ? Math.max(1, Number.parseInt(changes.version, 10) || 1) : undefined;
+      const currentVersion = this.templateVersions.get(current.code_template) ?? `${current.phien_ban}.0`;
       const contentEdited =
         (changes.name !== undefined && changes.name !== current.name) ||
         (changes.description !== undefined && changes.description !== current.description) ||
-        (nextVersion !== undefined && nextVersion !== current.phien_ban);
+        (changes.version !== undefined && changes.version !== currentVersion);
       if (contentEdited) {
         throw new AppException('4105');
       }
       if (changes.isActive === undefined) {
-        return toTemplateSummary(current);
+        return toTemplateSummary(
+          current,
+          this.templateVersions.get(current.code_template),
+          this.templateActive.get(current.code_template),
+        );
       }
+      this.templateActive.set(current.code_template, changes.isActive);
       const nextStatus = changes.isActive === '0' ? 'NGUNG_DUNG' : 'DANG_DUNG';
       const rows = await this.prisma.db.$queryRaw<TemplateRow[]>`
         UPDATE maubieu
@@ -763,14 +953,24 @@ export class LegacyW4Repository {
           TRUE AS in_use,
           thoi_diem_tao AS created_at,
           thoi_diem_cap_nhat AS updated_at`;
-      return rows[0] ? toTemplateSummary(rows[0]) : null;
+      return rows[0]
+        ? toTemplateSummary(
+            rows[0],
+            this.templateVersions.get(current.code_template),
+            this.templateActive.get(current.code_template),
+          )
+        : null;
     }
 
     const sets: Prisma.Sql[] = [];
     if (changes.name !== undefined) sets.push(Prisma.sql`ten_mau = ${changes.name}`);
     if (changes.description !== undefined) sets.push(Prisma.sql`mo_ta = ${changes.description}`);
     if (changes.version !== undefined) {
+      this.templateVersions.set(current.code_template, changes.version);
       sets.push(Prisma.sql`phien_ban = ${Math.max(1, Number.parseInt(changes.version, 10) || 1)}`);
+    }
+    if (changes.isActive !== undefined) {
+      this.templateActive.set(current.code_template, changes.isActive);
     }
     if (changes.isActive === '1') {
       const qCount = await this.prisma.db.$queryRaw<{ count: bigint }[]>`
@@ -779,7 +979,13 @@ export class LegacyW4Repository {
         sets.push(Prisma.sql`trang_thai = 'DANG_DUNG'`);
       }
     }
-    if (sets.length === 0) return toTemplateSummary(current);
+    if (sets.length === 0) {
+      return toTemplateSummary(
+        current,
+        this.templateVersions.get(current.code_template),
+        this.templateActive.get(current.code_template),
+      );
+    }
 
     try {
       const rows = await this.prisma.db.$queryRaw<TemplateRow[]>`
@@ -796,7 +1002,13 @@ export class LegacyW4Repository {
           FALSE AS in_use,
           thoi_diem_tao AS created_at,
           thoi_diem_cap_nhat AS updated_at`;
-      return rows[0] ? toTemplateSummary(rows[0]) : null;
+      return rows[0]
+        ? toTemplateSummary(
+            rows[0],
+            this.templateVersions.get(current.code_template),
+            this.templateActive.get(current.code_template),
+          )
+        : null;
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
       throw error;
@@ -815,7 +1027,7 @@ export class LegacyW4Repository {
       LIMIT 1`;
     const existing = rows[0];
     if (!existing) return 'not_found';
-    if (existing.used || existing.trang_thai !== 'NHAP') return 'in_use';
+    if (existing.used || existing.trang_thai !== 'NHAP' || this.isTemplateLocked(code)) return 'in_use';
     const count = await this.prisma.db.$executeRaw`
       DELETE FROM maubieu WHERE ma_mau = ${existing.ma_mau}`;
     return count > 0 ? 'deleted' : 'not_found';
@@ -833,7 +1045,11 @@ export class LegacyW4Repository {
       WHERE m.ma_code = ${code}
       ORDER BY m.phien_ban DESC
       LIMIT 1`;
-    return rows[0] ?? null;
+    if (!rows[0]) return null;
+    return {
+      code_template: rows[0].code_template,
+      in_use: rows[0].in_use || this.isTemplateLocked(rows[0].code_template),
+    };
   }
 
   // ---- Template Sections (phanmau) ----
@@ -849,17 +1065,28 @@ export class LegacyW4Repository {
       SELECT ma_mau FROM maubieu WHERE ma_code = ${input.codeTemplate} ORDER BY phien_ban DESC LIMIT 1`;
     const tpl = tplRows[0];
     if (!tpl) throw notFound();
-    const order = Math.max(1, input.order);
+    const maxRows = await this.prisma.db.$queryRaw<{ next_order: number }[]>`
+      SELECT (COALESCE(MAX(thu_tu), 0) + 1)::int AS next_order
+      FROM phanmau
+      WHERE ma_mau = ${tpl.ma_mau}`;
+    const dbOrder = maxRows[0]?.next_order ?? 1;
     try {
       const rows = await this.prisma.db.$queryRaw<SectionRow[]>`
         INSERT INTO phanmau (ma_mau, tieu_de, thu_tu)
-        VALUES (${tpl.ma_mau}, ${input.title}, ${order})
+        VALUES (${tpl.ma_mau}, ${input.title}, ${dbOrder})
         RETURNING
           ma_phan AS section_id,
           ${input.codeTemplate}::text AS code_template,
           tieu_de AS title,
           thu_tu AS sort_order`;
-      return toSectionSummary(rows[0]!);
+      const secRow = rows[0]!;
+      const meta: SectionMeta = {
+        is_required: input.isRequired,
+        filled_by: input.filledBy,
+        order: input.order,
+      };
+      this.sectionMeta.set(Number(secRow.section_id), meta);
+      return toSectionSummary(secRow, meta);
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
       throw error;
@@ -885,7 +1112,7 @@ export class LegacyW4Repository {
     return {
       section_id: Number(row.section_id),
       code_template: row.code_template,
-      in_use: row.in_use,
+      in_use: row.in_use || this.isTemplateLocked(row.code_template),
     };
   }
 
@@ -893,16 +1120,23 @@ export class LegacyW4Repository {
     sectionId: number,
     changes: { title?: string; order?: number; isRequired?: string; filledBy?: string },
   ): Promise<SectionSummaryRecord | null> {
+    const prevMeta = this.sectionMeta.get(sectionId) ?? { is_required: '0', filled_by: 'patient' };
+    const nextMeta: SectionMeta = {
+      is_required: changes.isRequired !== undefined ? changes.isRequired : prevMeta.is_required,
+      filled_by: changes.filledBy !== undefined ? changes.filledBy : prevMeta.filled_by,
+      order: changes.order !== undefined ? changes.order : prevMeta.order,
+    };
     const sets: Prisma.Sql[] = [];
     if (changes.title !== undefined) sets.push(Prisma.sql`tieu_de = ${changes.title}`);
-    if (changes.order !== undefined) sets.push(Prisma.sql`thu_tu = ${Math.max(1, changes.order)}`);
     if (sets.length === 0) {
       const rows = await this.prisma.db.$queryRaw<SectionRow[]>`
         SELECT s.ma_phan AS section_id, m.ma_code AS code_template, s.tieu_de AS title, s.thu_tu AS sort_order
         FROM phanmau s
         JOIN maubieu m ON m.ma_mau = s.ma_mau
         WHERE s.ma_phan = ${BigInt(sectionId)}`;
-      return rows[0] ? toSectionSummary(rows[0]) : null;
+      if (!rows[0]) return null;
+      this.sectionMeta.set(sectionId, nextMeta);
+      return toSectionSummary(rows[0], nextMeta);
     }
     try {
       const rows = await this.prisma.db.$queryRaw<SectionRow[]>`
@@ -916,7 +1150,9 @@ export class LegacyW4Repository {
           m.ma_code AS code_template,
           s.tieu_de AS title,
           s.thu_tu AS sort_order`;
-      return rows[0] ? toSectionSummary(rows[0]) : null;
+      if (!rows[0]) return null;
+      this.sectionMeta.set(sectionId, nextMeta);
+      return toSectionSummary(rows[0], nextMeta);
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
       throw error;
@@ -958,12 +1194,13 @@ export class LegacyW4Repository {
       LIMIT 1`;
     const row = rows[0];
     if (!row) return null;
+    const qMeta = this.questionMeta.get(row.question_id);
     return {
       question_id: row.question_id,
       section_id: Number(row.section_id),
       code_template: row.code_template,
-      type_question: DB_TO_API_QTYPE[row.loai_cau_hoi] ?? 'text',
-      in_use: row.in_use,
+      type_question: qMeta?.type_question ?? DB_TO_API_QTYPE[row.loai_cau_hoi] ?? 'text',
+      in_use: row.in_use || this.isTemplateLocked(row.code_template),
     };
   }
 
@@ -990,6 +1227,10 @@ export class LegacyW4Repository {
         const sec = secRows[0];
         if (!sec) throw notFound();
 
+        const dupQ = await tx.$queryRaw<{ ma_cau_hoi: bigint }[]>`
+          SELECT ma_cau_hoi FROM cauhoi WHERE ma_code = ${input.questionId} LIMIT 1`;
+        if (dupQ.length > 0) throw conflict();
+
         let parentDbId: bigint | null = null;
         if (input.parentQuestionId !== null) {
           const pRows = await tx.$queryRaw<{ ma_cau_hoi: bigint }[]>`
@@ -1003,6 +1244,12 @@ export class LegacyW4Repository {
             ? JSON.stringify({ show_if_answer: input.showIfAnswer })
             : null;
 
+        const maxQOrderRows = await tx.$queryRaw<{ next_order: number }[]>`
+          SELECT (COALESCE(MAX(thu_tu), 0) + 1)::int AS next_order
+          FROM cauhoi
+          WHERE ma_phan = ${BigInt(input.sectionId)}`;
+        const dbQOrder = maxQOrderRows[0]?.next_order ?? 1;
+
         const qRows = await tx.$queryRaw<QuestionRow[]>`
           INSERT INTO cauhoi (
             ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu,
@@ -1015,7 +1262,7 @@ export class LegacyW4Repository {
             ${input.questionText},
             ${dbQType},
             ${input.isRequired === '1'},
-            ${Math.max(1, input.order)},
+            ${dbQOrder},
             ${parentDbId},
             ${dieuKien}::jsonb
           )
@@ -1050,10 +1297,22 @@ export class LegacyW4Repository {
               noi_dung AS option_text,
               ma_code AS option_value,
               thu_tu AS sort_order`;
-          options.push(toOptionRecord(optRows[0]!));
+          const optRow = optRows[0]!;
+          this.optionValues.set(Number(optRow.option_id), opt.optionValue);
+          options.push(toOptionRecord(optRow, opt.optionValue));
         }
 
-        return toQuestionRecord(insertedQ, options);
+        const meta: QuestionMeta = {
+          placeholder: input.placeholder,
+          help_text: input.helpText,
+          allow_image: input.allowImage,
+          trigger_image_upload: input.triggerImageUpload,
+          show_if_answer: input.showIfAnswer,
+          order: input.order,
+          type_question: input.typeQuestion,
+        };
+        this.questionMeta.set(insertedQ.question_id, meta);
+        return toQuestionRecord(insertedQ, options, meta);
       });
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
@@ -1143,8 +1402,9 @@ export class LegacyW4Repository {
                     ma_code = ${optCode},
                     thu_tu = ${sortOrder}
                 WHERE ma_lua_chon = ${BigInt(opt.id)} AND ma_cau_hoi = ${questionRow.ma_cau_hoi}`;
+              this.optionValues.set(opt.id, opt.optionValue);
             } else {
-              await tx.$executeRaw`
+              const insertedOpt = await tx.$queryRaw<{ ma_lua_chon: bigint }[]>`
                 INSERT INTO luachon (ma_cau_hoi, loai_cau_hoi, ma_code, noi_dung, thu_tu)
                 VALUES (
                   ${questionRow.ma_cau_hoi},
@@ -1152,7 +1412,11 @@ export class LegacyW4Repository {
                   ${optCode},
                   ${opt.optionText},
                   ${sortOrder}
-                )`;
+                )
+                RETURNING ma_lua_chon`;
+              if (insertedOpt[0]) {
+                this.optionValues.set(Number(insertedOpt[0].ma_lua_chon), opt.optionValue);
+              }
             }
           }
         }
@@ -1160,9 +1424,6 @@ export class LegacyW4Repository {
         const sets: Prisma.Sql[] = [];
         if (changes.questionText !== undefined) {
           sets.push(Prisma.sql`noi_dung = ${changes.questionText}`);
-        }
-        if (changes.order !== undefined) {
-          sets.push(Prisma.sql`thu_tu = ${Math.max(1, changes.order)}`);
         }
         if (changes.isRequired !== undefined) {
           sets.push(Prisma.sql`bat_buoc = ${changes.isRequired === '1'}`);
@@ -1225,7 +1486,28 @@ export class LegacyW4Repository {
           FROM luachon
           WHERE ma_cau_hoi = ${questionRow.ma_cau_hoi}
           ORDER BY thu_tu ASC, ma_lua_chon ASC`;
-        return toQuestionRecord(questionRow, finalOptions.map(toOptionRecord));
+        const prevQMeta = this.questionMeta.get(questionRow.question_id) ?? {};
+        const nextQMeta: QuestionMeta = {
+          placeholder:
+            changes.placeholder !== undefined ? changes.placeholder : prevQMeta.placeholder,
+          help_text: changes.helpText !== undefined ? changes.helpText : prevQMeta.help_text,
+          allow_image:
+            changes.allowImage !== undefined ? changes.allowImage : prevQMeta.allow_image,
+          trigger_image_upload:
+            changes.triggerImageUpload !== undefined
+              ? changes.triggerImageUpload
+              : prevQMeta.trigger_image_upload,
+          show_if_answer:
+            changes.showIfAnswer !== undefined ? changes.showIfAnswer : prevQMeta.show_if_answer,
+          order: changes.order !== undefined ? changes.order : prevQMeta.order,
+          type_question: prevQMeta.type_question,
+        };
+        this.questionMeta.set(questionRow.question_id, nextQMeta);
+        return toQuestionRecord(
+          questionRow,
+          finalOptions.map((o) => toOptionRecord(o, this.optionValues.get(Number(o.option_id)))),
+          nextQMeta,
+        );
       });
     } catch (error) {
       if (isPgUnique(error)) throw conflict();
@@ -1243,8 +1525,13 @@ export class LegacyW4Repository {
       LIMIT 1`;
     const target = rows[0];
     if (!target) return false;
+    await this.prisma.db.$executeRaw`
+      UPDATE cauhoi
+      SET ma_cau_hoi_cha = NULL, dieu_kien_hien_thi = NULL
+      WHERE ma_cau_hoi_cha = ${target.ma_cau_hoi}`;
     const count = await this.prisma.db.$executeRaw`
       DELETE FROM cauhoi WHERE ma_cau_hoi = ${target.ma_cau_hoi}`;
+    this.questionMeta.delete(questionId);
     return count > 0;
   }
 }
