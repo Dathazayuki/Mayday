@@ -205,6 +205,13 @@ async function deleteRecordById(recordId) {
     await client.query(`DELETE FROM cautraloiluachon WHERE ma_cau_tra_loi IN (SELECT ma_cau_tra_loi FROM cautraloi WHERE ma_phieu IN (SELECT ma_phieu FROM phieutraloi WHERE ma_ho_so = $1))`, [recordId]);
     await client.query(`DELETE FROM cautraloi WHERE ma_phieu IN (SELECT ma_phieu FROM phieutraloi WHERE ma_ho_so = $1)`, [recordId]);
     await client.query(`DELETE FROM phieutraloi WHERE ma_ho_so = $1`, [recordId]);
+    await client.query(`DELETE FROM chitietchidinhcanlamsang WHERE ma_chi_dinh IN (SELECT ma_chi_dinh FROM chidinhcanlamsang WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1))`, [recordId]);
+    await client.query(`DELETE FROM chidinhcanlamsang WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1)`, [recordId]);
+    await client.query(`DELETE FROM ketquacanlamsangcap WHERE ma_ket_qua_can_lam_sang IN (SELECT ma_ket_qua_can_lam_sang FROM ketquacanlamsang WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1))`, [recordId]);
+    await client.query(`DELETE FROM ketquacanlamsangman WHERE ma_ket_qua_can_lam_sang IN (SELECT ma_ket_qua_can_lam_sang FROM ketquacanlamsang WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1))`, [recordId]);
+    await client.query(`DELETE FROM ketquacanlamsang WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1)`, [recordId]);
+    await client.query(`DELETE FROM chitietdonthuoc WHERE ma_don_thuoc IN (SELECT ma_don_thuoc FROM donthuoc WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1))`, [recordId]);
+    await client.query(`DELETE FROM donthuoc WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1)`, [recordId]);
     await client.query(`DELETE FROM phienkhamcap WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1)`, [recordId]);
     await client.query(`DELETE FROM phienkhamman WHERE ma_phien_kham IN (SELECT ma_phien_kham FROM phienkham WHERE ma_ho_so = $1)`, [recordId]);
     await client.query(`DELETE FROM phienkham WHERE ma_ho_so = $1`, [recordId]);
@@ -1023,6 +1030,131 @@ async function cleanupWeek8Fixtures({ fixtureIds = [] }) {
   return { cleaned: true };
 }
 
+const week10Fixtures = new Map();
+
+async function prepareWeek10Fixtures({ uniquePrefix }) {
+  await ensureLoaiMau();
+  const tag = uniq();
+  const tplCode = `W10_TPL_${tag.toUpperCase()}`;
+  const tplRow = await query(
+    `INSERT INTO maubieu (ma_code, phien_ban, loai_mau, ten_mau, trang_thai)
+     VALUES ($1, 1, 'MAU_KHAM', $2, 'NHAP') RETURNING ma_mau`,
+    [tplCode, `${uniquePrefix}_Template_${tag}`],
+  );
+  const maMau = Number(tplRow.rows[0].ma_mau);
+  const sec = await query(
+    `INSERT INTO phanmau (ma_mau, tieu_de, thu_tu) VALUES ($1, 'W10 Main', 1) RETURNING ma_phan`,
+    [maMau],
+  );
+  const secId = Number(sec.rows[0].ma_phan);
+  await query(
+    `INSERT INTO cauhoi (ma_mau, ma_phan, ma_code, noi_dung, loai_cau_hoi, bat_buoc, thu_tu)
+     VALUES ($1, $2, $3, 'W10 Q', 'CHU', FALSE, 1)`,
+    [maMau, secId, `W10_Q_${tag.toUpperCase()}`],
+  );
+  await query(`UPDATE maubieu SET trang_thai = 'DANG_DUNG' WHERE ma_mau = $1`, [maMau]);
+  const suiteFixtureId = `w10_suite_${tag}`;
+  week10Fixtures.set(suiteFixtureId, { kind: 'suite', maMau });
+  return { fixtureIds: [suiteFixtureId], templateId: tplCode };
+}
+
+async function prepareWeek10MedicalRecord({
+  patientId,
+  templateId,
+  status = 'in_progress',
+  assignedDoctorId = null,
+}) {
+  const { id, record } = await insert1512Record({
+    patientId,
+    templateId,
+    status,
+    assignedDoctorId,
+  });
+  const fixtureId = `w10_rec_${id}_${uniq()}`;
+  week10Fixtures.set(fixtureId, { kind: 'record', recordId: id });
+  return { fixtureId, medicalRecordId: id, record };
+}
+
+async function prepareWeek10LabResult({
+  labRequestItemId,
+  resultValue = '12',
+  resultNote = null,
+}) {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      `SELECT i.ma_chi_tiet, i.ma_chi_dinh, i.ma_can_lam_sang, i.ma_ket_qua_can_lam_sang,
+              cd.ma_phien_kham, pk.loai_benh_an
+       FROM chitietchidinhcanlamsang i
+       JOIN chidinhcanlamsang cd ON cd.ma_chi_dinh = i.ma_chi_dinh
+       JOIN phienkham pk ON pk.ma_phien_kham = cd.ma_phien_kham
+       WHERE i.ma_chi_tiet = $1
+       LIMIT 1`,
+      [labRequestItemId],
+    );
+    const row = found.rows[0];
+    if (!row) {
+      await client.query('ROLLBACK');
+      return { fixtureId: `w10_lr_missing_${uniq()}` };
+    }
+    let kqId = row.ma_ket_qua_can_lam_sang;
+    if (kqId) {
+      await client.query(
+        `UPDATE ketquacanlamsang
+         SET xet_nghiem_khac = $1, can_lam_sang_khac_ghi_chu = $2, thoi_diem_cap_nhat = clock_timestamp()
+         WHERE ma_ket_qua_can_lam_sang = $3`,
+        [String(resultValue), resultNote, kqId],
+      );
+    } else {
+      const visitType = row.loai_benh_an === 'CAP' ? 'CAP' : 'MAN';
+      const ins = await client.query(
+        `INSERT INTO ketquacanlamsang (
+           ma_phien_kham, loai_ket_qua_can_lam_sang, xet_nghiem_khac, can_lam_sang_khac_ghi_chu, thoi_diem_thuc_hien
+         ) VALUES ($1, $2, $3, $4, clock_timestamp())
+         RETURNING ma_ket_qua_can_lam_sang`,
+        [row.ma_phien_kham, visitType, String(resultValue), resultNote],
+      );
+      kqId = ins.rows[0].ma_ket_qua_can_lam_sang;
+      if (visitType === 'CAP') {
+        await client.query(`INSERT INTO ketquacanlamsangcap (ma_ket_qua_can_lam_sang) VALUES ($1)`, [kqId]);
+      } else {
+        await client.query(`INSERT INTO ketquacanlamsangman (ma_ket_qua_can_lam_sang) VALUES ($1)`, [kqId]);
+      }
+      await client.query(
+        `SELECT fn_ghi_ket_qua_chi_dinh($1::bigint, $2::bigint, ARRAY[$3]::text[])`,
+        [row.ma_chi_dinh, kqId, row.ma_can_lam_sang],
+      );
+    }
+    await client.query('COMMIT');
+    const fixtureId = `w10_lr_${kqId}_${uniq()}`;
+    week10Fixtures.set(fixtureId, { kind: 'lab_result', kqId: Number(kqId) });
+    return { fixtureId, labResultId: Number(kqId) };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function cleanupWeek10Fixtures({ fixtureIds = [] }) {
+  for (const fid of fixtureIds) {
+    const entry = week10Fixtures.get(fid);
+    if (!entry) continue;
+    if (entry.kind === 'record') {
+      await deleteRecordById(entry.recordId);
+    } else if (entry.kind === 'suite') {
+      await query(
+        `UPDATE maubieu SET trang_thai = 'NGUNG_DUNG' WHERE ma_mau = $1 AND trang_thai = 'DANG_DUNG'`,
+        [entry.maMau],
+      );
+    }
+    week10Fixtures.delete(fid);
+  }
+  return { cleaned: true };
+}
+
 const later = {
   prepareUserWithLinkedData,
   prepareBranchDependencies,
@@ -1040,6 +1172,10 @@ const later = {
   cleanupWeek7Fixtures,
   prepareWeek8LesionPhoto,
   cleanupWeek8Fixtures,
+  prepareWeek10Fixtures,
+  prepareWeek10MedicalRecord,
+  prepareWeek10LabResult,
+  cleanupWeek10Fixtures,
 };
 
 module.exports = {
