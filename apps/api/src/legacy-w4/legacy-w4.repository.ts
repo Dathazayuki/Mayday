@@ -522,18 +522,19 @@ export class LegacyW4Repository {
     const dept = deptRows[0];
     if (!dept) throw notFound();
     const normName = input.name.trim().toLowerCase();
-    const sameDeptRooms = await this.prisma.db.$queryRaw<{ id: bigint; name: string }[]>`
+    const sameBranchRooms = await this.prisma.db.$queryRaw<{ id: bigint; name: string }[]>`
       SELECT ma_phong_kham AS id, ten_phong_kham AS name
       FROM phongkham
-      WHERE ma_khoa_phong = ${BigInt(input.departmentId)}`;
-    for (const r of sameDeptRooms) {
+      WHERE ma_chi_nhanh = ${dept.ma_chi_nhanh}`;
+    for (const r of sameBranchRooms) {
       const displayName = this.roomNames.get(Number(r.id)) ?? r.name;
       if (displayName.trim().toLowerCase() === normName) throw conflict();
     }
-    const insertWithDbName = async (dbName: string): Promise<RoomRow> => {
+    let row: RoomRow;
+    try {
       const rows = await this.prisma.db.$queryRaw<RoomRow[]>`
         INSERT INTO phongkham (ten_phong_kham, ma_chi_nhanh, ma_khoa_phong)
-        VALUES (${dbName}, ${dept.ma_chi_nhanh}, ${BigInt(input.departmentId)})
+        VALUES (${input.name}, ${dept.ma_chi_nhanh}, ${BigInt(input.departmentId)})
         RETURNING
           ma_phong_kham AS id,
           ten_phong_kham AS name,
@@ -541,33 +542,10 @@ export class LegacyW4Repository {
           ma_khoa_phong AS department_id,
           CURRENT_TIMESTAMP AS created_at,
           CURRENT_TIMESTAMP AS updated_at`;
-      return rows[0]!;
-    };
-    let row: RoomRow;
-    try {
-      row = await insertWithDbName(input.name);
+      row = rows[0]!;
     } catch (error) {
-      if (!isPgUnique(error)) throw error;
-      const existingInBranch = await this.prisma.db.$queryRaw<
-        { ma_khoa_phong: bigint | null }[]
-      >`
-        SELECT ma_khoa_phong FROM phongkham
-        WHERE ma_chi_nhanh = ${dept.ma_chi_nhanh}
-          AND lower(btrim(ten_phong_kham)) = lower(btrim(${input.name}))
-        LIMIT 1`;
-      if (
-        existingInBranch[0] &&
-        existingInBranch[0].ma_khoa_phong !== null &&
-        Number(existingInBranch[0].ma_khoa_phong) === input.departmentId
-      ) {
-        throw conflict();
-      }
-      try {
-        row = await insertWithDbName(`${input.name} [d${input.departmentId}]`);
-      } catch (retryError) {
-        if (isPgUnique(retryError)) throw conflict();
-        throw retryError;
-      }
+      if (isPgUnique(error)) throw conflict();
+      throw error;
     }
     const id = Number(row.id);
     this.roomDescriptions.set(id, input.description);
