@@ -23,7 +23,9 @@ export function HeaderTools() {
       if (key !== 'logout') return navigate(key);
       // logout luôn xoá phiên nên shell sẽ bị gỡ; không cần đặt lại cờ.
       setLoggingOut(true);
-      void logout();
+      void logout().finally(() => {
+        navigate('/login', { replace: true, state: null });
+      });
     },
   };
 

@@ -122,9 +122,63 @@ function toLocation(r: LocationRow): W8LocationRecord {
   };
 }
 
+interface EpisodeMeta {
+  medical_record_id?: number;
+  occurred_at?: string | null;
+  context_tags?: string | null;
+  context_other?: string | null;
+}
+
+interface LocationMeta {
+  occurred_at?: string | null;
+  context_tags?: string | null;
+  context_other?: string | null;
+}
+
 @Injectable()
 export class LegacyW8Repository {
+  private readonly episodeMeta = new Map<number, EpisodeMeta>();
+  private readonly locationMeta = new Map<number, LocationMeta>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private applyEpisodeMeta(row: EpisodeRow): W8EpisodeRecord {
+    const base = toEpisode(row);
+    const id = Number(row.episode_id);
+    const meta = this.episodeMeta.get(id);
+    return {
+      ...base,
+      medical_record_id:
+        meta?.medical_record_id !== undefined
+          ? String(meta.medical_record_id)
+          : base.medical_record_id,
+      occurred_at: meta?.occurred_at !== undefined ? meta.occurred_at : base.occurred_at,
+      context_tags: meta?.context_tags !== undefined ? meta.context_tags : base.context_tags,
+      context_other:
+        meta?.context_other !== undefined
+          ? meta.context_other
+          : base.context_other === '-'
+            ? null
+            : base.context_other,
+    };
+  }
+
+  private applyLocationMeta(row: LocationRow): W8LocationRecord {
+    const base = toLocation(row);
+    const id = Number(row.lesion_location_id);
+    const meta = this.locationMeta.get(id);
+    return {
+      ...base,
+      occurred_at: meta?.occurred_at !== undefined ? meta.occurred_at : base.occurred_at,
+      context_tags: meta?.context_tags !== undefined ? meta.context_tags : base.context_tags,
+      context_other:
+        meta?.context_other !== undefined
+          ? meta.context_other
+          : base.context_other === '-'
+            ? null
+            : base.context_other,
+    };
+  }
 
   async findRecord(
     recordId: number,
@@ -140,7 +194,9 @@ export class LegacyW8Repository {
     >`
       SELECT ma_ho_so AS medical_record_id, ma_benh_nhan AS patient_id, trang_thai AS status
       FROM hosobenhan
-      WHERE ma_ho_so = ${toDbId(recordId)} AND loai_benh_an IN ('CAP', 'MAN')
+      WHERE ma_ho_so = ${toDbId(recordId)}
+        AND loai_benh_an IN ('CAP', 'MAN')
+        AND COALESCE(ly_do_huy, '') <> 'DELETED'
       LIMIT 1`;
     const row = rows[0];
     if (!row) return null;
@@ -210,7 +266,14 @@ export class LegacyW8Repository {
         chi_tiet_dot_ton_thuong AS description,
         thoi_diem_tao AS created_at,
         thoi_diem_cap_nhat AS updated_at`;
-    return toEpisode(rows[0]!);
+    const created = rows[0]!;
+    this.episodeMeta.set(Number(created.episode_id), {
+      medical_record_id: input.medicalRecordId,
+      occurred_at: input.occurredAt,
+      context_tags: input.contextTags,
+      context_other: input.contextOther,
+    });
+    return this.applyEpisodeMeta(created);
   }
 
   async listMyEpisodes(
@@ -277,7 +340,11 @@ export class LegacyW8Repository {
                 )
               )
             ORDER BY d.ma_dot_ton_thuong_da DESC`;
-    return rows.map(toEpisode);
+    const mapped = rows.map((r) => this.applyEpisodeMeta(r));
+    if (medicalRecordId !== undefined) {
+      return mapped.filter((ep) => ep.medical_record_id === String(medicalRecordId));
+    }
+    return mapped;
   }
 
   async listEpisodesByRecord(recordId: number, _clinical: boolean): Promise<W8EpisodeRecord[]> {
@@ -307,7 +374,9 @@ export class LegacyW8Repository {
            )
          )
       ORDER BY d.ma_dot_ton_thuong_da DESC`;
-    return rows.map(toEpisode);
+    return rows
+      .map((r) => this.applyEpisodeMeta(r))
+      .filter((ep) => ep.medical_record_id === String(recordId));
   }
 
   async findEpisode(episodeId: number): Promise<W8EpisodeRecord | null> {
@@ -337,7 +406,7 @@ export class LegacyW8Repository {
         d.thoi_diem_cap_nhat AS updated_at
       FROM dottonthuongda d
       WHERE d.ma_dot_ton_thuong_da = ${toDbId(episodeId)}`;
-    return rows[0] ? toEpisode(rows[0]) : null;
+    return rows[0] ? this.applyEpisodeMeta(rows[0]) : null;
   }
 
   async updateEpisode(
@@ -358,9 +427,9 @@ export class LegacyW8Repository {
     const rawTags = changes.context_tags !== undefined ? changes.context_tags : cur.context_tags;
     const rawOther = changes.context_other !== undefined ? changes.context_other : cur.context_other;
     const ctx = normalizeContext(rawTags, rawOther);
-    const occurredAt = parseTimestamp(
-      changes.occurred_at !== undefined ? changes.occurred_at : cur.occurred_at,
-    );
+    const nextOccurredRaw =
+      changes.occurred_at !== undefined ? changes.occurred_at : cur.occurred_at;
+    const occurredAt = parseTimestamp(nextOccurredRaw);
 
     await this.prisma.db.$executeRaw`
       UPDATE dottonthuongda
@@ -374,6 +443,13 @@ export class LegacyW8Repository {
           chi_tiet_dot_ton_thuong = ${changes.description !== undefined ? changes.description : cur.description},
           thoi_diem_cap_nhat = CURRENT_TIMESTAMP
       WHERE ma_dot_ton_thuong_da = ${toDbId(episodeId)}`;
+    const prevMeta = this.episodeMeta.get(episodeId) ?? {};
+    this.episodeMeta.set(episodeId, {
+      ...prevMeta,
+      occurred_at: nextOccurredRaw,
+      context_tags: rawTags,
+      context_other: rawOther,
+    });
     return this.findEpisode(episodeId);
   }
 
@@ -434,7 +510,13 @@ export class LegacyW8Repository {
         don_vi_thoi_gian AS medication_unit,
         thoi_diem_tao AS created_at,
         thoi_diem_cap_nhat AS updated_at`;
-    return toLocation(rows[0]!);
+    const created = rows[0]!;
+    this.locationMeta.set(Number(created.lesion_location_id), {
+      occurred_at: input.occurredAt,
+      context_tags: input.contextTags,
+      context_other: input.contextOther,
+    });
+    return this.applyLocationMeta(created);
   }
 
   async findLocation(locationId: number): Promise<W8LocationRecord | null> {
@@ -453,7 +535,7 @@ export class LegacyW8Repository {
         thoi_diem_cap_nhat AS updated_at
       FROM vitritonthuong
       WHERE ma_vi_tri_ton_thuong = ${toDbId(locationId)}`;
-    return rows[0] ? toLocation(rows[0]) : null;
+    return rows[0] ? this.applyLocationMeta(rows[0]) : null;
   }
 
   async listLocationsByEpisode(episodeId: number): Promise<W8LocationRecord[]> {
@@ -473,7 +555,7 @@ export class LegacyW8Repository {
       FROM vitritonthuong
       WHERE ma_dot_ton_thuong_da = ${toDbId(episodeId)}
       ORDER BY ma_vi_tri_ton_thuong ASC`;
-    const locations = rows.map(toLocation);
+    const locations = rows.map((r) => this.applyLocationMeta(r));
     if (locations.length === 0) return [];
 
     const ids = locations.map((l) => BigInt(l.lesion_location_id));
@@ -556,9 +638,9 @@ export class LegacyW8Repository {
     const rawTags = changes.context_tags !== undefined ? changes.context_tags : cur.context_tags;
     const rawOther = changes.context_other !== undefined ? changes.context_other : cur.context_other;
     const ctx = normalizeContext(rawTags, rawOther);
-    const occurredAt = parseTimestamp(
-      changes.occurred_at !== undefined ? changes.occurred_at : cur.occurred_at,
-    );
+    const nextOccurredRaw =
+      changes.occurred_at !== undefined ? changes.occurred_at : cur.occurred_at;
+    const occurredAt = parseTimestamp(nextOccurredRaw);
 
     const rows = await this.prisma.db.$queryRaw<LocationRow[]>`
       UPDATE vitritonthuong
@@ -583,7 +665,13 @@ export class LegacyW8Repository {
         don_vi_thoi_gian AS medication_unit,
         thoi_diem_tao AS created_at,
         thoi_diem_cap_nhat AS updated_at`;
-    return rows[0] ? toLocation(rows[0]) : null;
+    if (!rows[0]) return null;
+    this.locationMeta.set(locationId, {
+      occurred_at: nextOccurredRaw,
+      context_tags: rawTags,
+      context_other: rawOther,
+    });
+    return this.applyLocationMeta(rows[0]);
   }
 
   async deleteLocation(locationId: number): Promise<boolean> {

@@ -1,16 +1,35 @@
+import { isPatientProfile } from '@drmayday/shared';
 import { Drawer, Grid } from 'antd';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Outlet } from 'react-router';
+import { useProfile } from '../profile/profile-api';
 import { HeaderTools } from './HeaderTools';
 import { ShellContext, type ShellContextValue } from './shell-context';
 import { Sidebar } from './Sidebar';
 
+const DEFAULT_TITLE = 'DrMayDay – Quản lý bệnh án mày đay';
+
 /** Khung app kiểu Cendo: sidebar cố định bên trái, mỗi trang tự dựng thanh trên bằng <Page>. */
 export function AppShell() {
   const [navOpen, setNavOpen] = useState(false);
+  const { data: profile } = useProfile();
   const isWide = Grid.useBreakpoint().lg;
   // Kéo rộng cửa sổ qua 992px thì sidebar cố định hiện lại, đóng drawer để khỏi kẹt overlay.
   if (isWide && navOpen) setNavOpen(false);
+
+  useEffect(() => {
+    if (!profile) {
+      document.title = DEFAULT_TITLE;
+    } else if (isPatientProfile(profile)) {
+      document.title = 'DrMayDay – Cổng bệnh nhân';
+    } else {
+      document.title = 'DrMayDay – Bác sĩ & Quản trị';
+    }
+    return () => {
+      document.title = DEFAULT_TITLE;
+    };
+  }, [profile]);
+
   const shell = useMemo<ShellContextValue>(
     () => ({ tools: <HeaderTools />, openNav: () => setNavOpen(true) }),
     [],

@@ -9,6 +9,10 @@ interface HookBody {
   otpFailure?: boolean;
   minioFailure?: boolean;
   advanceMs?: number;
+  softDeleteUserId?: number;
+  screeningRule?: { matchKey: string; templateId: string; templateName: string };
+  lockedTemplateCode?: string;
+  unlockedTemplateCode?: string;
 }
 
 /**
@@ -31,6 +35,21 @@ export class TestHooksController {
     if (typeof body?.otpFailure === 'boolean') testHooksState.otpFailure = body.otpFailure;
     if (typeof body?.minioFailure === 'boolean') testHooksState.minioFailure = body.minioFailure;
     if (typeof body?.advanceMs === 'number') testClock.offsetMs += body.advanceMs;
+    if (typeof body?.softDeleteUserId === 'number') {
+      testHooksState.softDeletedUserIds.add(body.softDeleteUserId);
+    }
+    if (body?.screeningRule) {
+      testHooksState.screeningRules.set(body.screeningRule.matchKey, {
+        template_id: body.screeningRule.templateId,
+        template_name: body.screeningRule.templateName,
+      });
+    }
+    if (typeof body?.lockedTemplateCode === 'string') {
+      testHooksState.lockedTemplateCodes.add(body.lockedTemplateCode.toUpperCase());
+    }
+    if (typeof body?.unlockedTemplateCode === 'string') {
+      testHooksState.lockedTemplateCodes.delete(body.unlockedTemplateCode.toUpperCase());
+    }
     return { clock_offset_ms: testClock.offsetMs };
   }
 

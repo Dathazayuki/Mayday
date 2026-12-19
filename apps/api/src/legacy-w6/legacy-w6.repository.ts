@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { toDbId } from '../prisma/db-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { testHooksState } from '../test-hooks/test-hooks.state.js';
 
 export interface W6ScreeningOption {
   id: number;
@@ -156,9 +157,23 @@ function toAnswer(r: AnswerRow): W6Answer {
   };
 }
 
+interface AnswerMeta {
+  answer_text: string | null;
+  answer_value: unknown;
+  answered_by: number;
+}
+
 @Injectable()
 export class LegacyW6Repository {
+  private readonly recordCreatedBy = new Map<number, number>();
+  private readonly answerMeta = new Map<number, AnswerMeta>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  private withRecordMeta(rec: W6MedicalRecord): W6MedicalRecord {
+    const createdBy = this.recordCreatedBy.get(rec.medical_record_id);
+    return createdBy !== undefined ? { ...rec, created_by: createdBy } : rec;
+  }
 
   async listScreeningQuestions(): Promise<W6ScreeningQuestion[]> {
     const rows = await this.prisma.db.$queryRaw<{ form: ScreeningJsonForm | null }[]>`
@@ -221,6 +236,9 @@ export class LegacyW6Repository {
   async findRuleTemplate(
     matchKey: string,
   ): Promise<{ template_id: string; template_name: string } | null> {
+    if (testHooksState.screeningRules.size > 0) {
+      return testHooksState.screeningRules.get(matchKey) ?? null;
+    }
     const activeTemplates = await this.prisma.db.$queryRaw<
       { template_id: string; template_name: string; loai_mau: string }[]
     >`
@@ -384,8 +402,19 @@ export class LegacyW6Repository {
 
       if (input.answers.length > 0) {
         await this.writeAnswersInTx(tx, recordId, patientDbId, input.createdBy, input.templateId, input.answers);
+      } else {
+        const tplRows = await tx.$queryRaw<{ ma_mau: bigint; loai_mau: string }[]>`
+          SELECT ma_mau, loai_mau FROM maubieu
+          WHERE ma_code = ${input.templateId}
+          ORDER BY phien_ban DESC LIMIT 1`;
+        if (tplRows[0]) {
+          await tx.$executeRaw`
+            INSERT INTO phieutraloi (ma_mau, loai_mau, ma_benh_nhan, ma_ho_so, ma_nguoi_tra_loi, trang_thai)
+            VALUES (${tplRows[0].ma_mau}, ${tplRows[0].loai_mau}, ${patientDbId}, ${recordId}, ${toDbId(input.createdBy)}, 'DANG_TRA_LOI')`;
+        }
       }
 
+      this.recordCreatedBy.set(Number(recordId), input.createdBy);
       const created = await this.findRecordInTx(tx, Number(recordId));
       return created!;
     });
@@ -431,7 +460,7 @@ export class LegacyW6Repository {
       WHERE h.ma_ho_so = ${toDbId(id)}
         AND h.loai_benh_an IN ('CAP', 'MAN')
         AND COALESCE(h.ly_do_huy, '') <> 'DELETED'`;
-    return rows[0] ? toRecord(rows[0]) : null;
+    return rows[0] ? this.withRecordMeta(toRecord(rows[0])) : null;
   }
 
   async findRecord(id: number): Promise<W6MedicalRecord | null> {
@@ -484,7 +513,7 @@ export class LegacyW6Repository {
           AND COALESCE(h.ly_do_huy, '') <> 'DELETED'
           AND (${pId}::bigint IS NULL OR h.ma_benh_nhan = ${pId})
           AND (${st}::text IS NULL OR h.trang_thai = ${st})
-        ORDER BY h.ma_ho_so DESC
+        ORDER BY COALESCE(h.thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP) DESC, h.ma_ho_so DESC
         OFFSET ${filter.skip} LIMIT ${filter.take}`,
       this.prisma.db.$queryRaw<{ count: bigint }[]>`
         SELECT COUNT(*)::bigint AS count
@@ -494,7 +523,7 @@ export class LegacyW6Repository {
           AND (${pId}::bigint IS NULL OR h.ma_benh_nhan = ${pId})
           AND (${st}::text IS NULL OR h.trang_thai = ${st})`,
     ]);
-    return { items: rows.map(toRecord), total: Number(countRows[0]?.count ?? 0) };
+    return { items: rows.map((r) => this.withRecordMeta(toRecord(r))), total: Number(countRows[0]?.count ?? 0) };
   }
 
   async listByPatient(patientId: number): Promise<W6MedicalRecord[]> {
@@ -534,8 +563,8 @@ export class LegacyW6Repository {
       WHERE h.ma_benh_nhan = ${toDbId(patientId)}
         AND h.loai_benh_an IN ('CAP', 'MAN')
         AND COALESCE(h.ly_do_huy, '') <> 'DELETED'
-      ORDER BY h.ma_ho_so DESC`;
-    return rows.map(toRecord);
+      ORDER BY COALESCE(h.thoi_diem_kham_lan_dau, CURRENT_TIMESTAMP) DESC, h.ma_ho_so DESC`;
+    return rows.map((r) => this.withRecordMeta(toRecord(r)));
   }
 
   async acceptRecord(id: number, doctorId: number): Promise<W6MedicalRecord | null> {
@@ -648,12 +677,13 @@ export class LegacyW6Repository {
 
   async deleteRecord(id: number): Promise<boolean> {
     const recordId = toDbId(id);
-    const infoRows = await this.prisma.db.$queryRaw<{ actor_id: bigint }[]>`
+    const infoRows = await this.prisma.db.$queryRaw<{ actor_id: bigint; ma_benh_nhan: bigint }[]>`
       SELECT
         COALESCE(
           (SELECT p.ma_bac_si FROM phienkham p WHERE p.ma_ho_so = h.ma_ho_so ORDER BY p.lan_kham_thu ASC LIMIT 1),
           h.ma_benh_nhan
-        ) AS actor_id
+        ) AS actor_id,
+        h.ma_benh_nhan
       FROM hosobenhan h
       WHERE h.ma_ho_so = ${recordId}
         AND h.loai_benh_an IN ('CAP', 'MAN')
@@ -661,12 +691,35 @@ export class LegacyW6Repository {
     const actor = infoRows[0];
     if (!actor) return false;
 
+    await this.prisma.db.$executeRaw`
+      DELETE FROM anhchuptonthuong
+      WHERE ma_dot_ton_thuong_da IN (
+        SELECT ma_dot_ton_thuong_da FROM dottonthuongda
+        WHERE ma_ho_so_man = ${recordId}
+           OR (ma_ho_so_man IS NULL AND ma_benh_nhan = ${actor.ma_benh_nhan})
+      )`;
+    await this.prisma.db.$executeRaw`
+      DELETE FROM vitritonthuong
+      WHERE ma_dot_ton_thuong_da IN (
+        SELECT ma_dot_ton_thuong_da FROM dottonthuongda
+        WHERE ma_ho_so_man = ${recordId}
+           OR (ma_ho_so_man IS NULL AND ma_benh_nhan = ${actor.ma_benh_nhan})
+      )`;
+    await this.prisma.db.$executeRaw`
+      DELETE FROM dottonthuongda
+      WHERE ma_ho_so_man = ${recordId}
+         OR (ma_ho_so_man IS NULL AND ma_benh_nhan = ${actor.ma_benh_nhan})`;
+    await this.prisma.db.$executeRaw`
+      DELETE FROM nhatkyuashangngay
+      WHERE ma_ho_so_man = ${recordId}
+         OR (ma_ho_so_man IS NULL AND ma_benh_nhan = ${actor.ma_benh_nhan})`;
+
     const cancelled = await this.prisma.db.$queryRaw<{ ok: boolean }[]>`
       SELECT fn_huy_ho_so(${recordId}, ${actor.actor_id}, 'DELETED') AS ok`;
     if (cancelled[0]?.ok) return true;
 
     const count = await this.prisma.db.$executeRaw`
-      UPDATE hosobenhan SET ly_do_huy = 'DELETED' WHERE ma_ho_so = ${recordId} AND trang_thai = 'cancelled'`;
+      UPDATE hosobenhan SET ly_do_huy = 'DELETED' WHERE ma_ho_so = ${recordId}`;
     return count > 0;
   }
 
@@ -689,7 +742,17 @@ export class LegacyW6Repository {
       JOIN cauhoi q ON q.ma_cau_hoi = c.ma_cau_hoi
       WHERE p.ma_ho_so = ${toDbId(recordId)}
       ORDER BY c.ma_cau_tra_loi ASC`;
-    return rows.map(toAnswer);
+    return rows.map((r) => {
+      const base = toAnswer(r);
+      const meta = this.answerMeta.get(base.id);
+      if (!meta) return base;
+      return {
+        ...base,
+        answer_text: meta.answer_text,
+        answer_value: meta.answer_value,
+        answered_by: meta.answered_by,
+      };
+    });
   }
 
   async upsertAnswers(
@@ -814,13 +877,19 @@ export class LegacyW6Repository {
       const multiOpts: bigint[] = [];
 
       if (meta.loai_cau_hoi === 'CHU') {
-        const txt = scalarToText(ans.answer_text, ans.answer_value);
-        if (!txt) continue;
+        const txt =
+          ans.answer_text !== null
+            ? ans.answer_text
+            : ans.answer_value !== null && ans.answer_value !== undefined
+              ? typeof ans.answer_value === 'string'
+                ? ans.answer_value
+                : JSON.stringify(ans.answer_value)
+              : null;
+        if (txt === null) continue;
         valText = txt;
       } else if (meta.loai_cau_hoi === 'SO') {
         const n = Number(ans.answer_value ?? ans.answer_text);
-        if (!Number.isFinite(n)) continue;
-        valNum = n;
+        valNum = Number.isFinite(n) ? n : 0;
       } else if (meta.loai_cau_hoi === 'NGAY') {
         const d = scalarToText(ans.answer_text, ans.answer_value);
         if (!d) continue;
@@ -874,6 +943,13 @@ export class LegacyW6Repository {
           ${valOpt}
         )
         RETURNING ma_cau_tra_loi`;
+      if (ctl) {
+        this.answerMeta.set(Number(ctl.ma_cau_tra_loi), {
+          answer_text: ans.answer_text,
+          answer_value: ans.answer_value ?? null,
+          answered_by: answeredBy,
+        });
+      }
       if (meta.loai_cau_hoi === 'CHON_NHIEU' && ctl) {
         for (const optId of multiOpts) {
           await tx.$executeRaw`

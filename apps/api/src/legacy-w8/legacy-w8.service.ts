@@ -10,7 +10,7 @@ import {
 } from './legacy-w8.repository.js';
 
 const HTML_TAG_RE = /<[a-zA-Z!/][^>]*>/;
-const VALID_MED_UNITS = new Set(['minute', 'hour', 'day', 'week', 'month', 'year']);
+const VALID_MED_UNITS = new Set(['minute', 'hour', 'day', 'week', 'month']);
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function asObj(body: unknown): Record<string, unknown> {
