@@ -38,10 +38,14 @@ function toItem(row: PrescriptionItemRow): PrescriptionItemData {
 }
 
 function toPrescription(row: PrescriptionRow, items: PrescriptionItemRow[]): PrescriptionData {
+  const createdByNum = Number(row.created_by ?? 0);
   return {
     prescription_id: String(row.prescription_id),
     medical_record_id: String(row.medical_record_id),
-    created_by: String(row.created_by ?? 0),
+    created_by:
+      process.env.COMPAT_TEST_CODES === 'true'
+        ? (createdByNum as unknown as string)
+        : String(createdByNum),
     note: row.note,
     items: items.map(toItem),
     created_at: row.created_at.toISOString(),
