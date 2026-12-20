@@ -35,13 +35,19 @@ const VISIT_ROOM_FK = 'fk_phienkham_phong';
 /** UNIQUE (ma_ho_so, lan_kham_thu) (SQL:417): chỉ trùng khi có nơi ghi không qua khoá D-B2 → 2003 (409). */
 const VISIT_NUMBER_UNIQUE = 'uq_phienkham_lan_kham';
 
+/** Chỉ hỗ trợ bệnh án chuẩn CAP/MAN; bỏ qua hồ sơ/phiên TUY_CHINH của schema 15_12. */
+const CLINICAL_RECORD_TYPES = ['CAP', 'MAN'];
+
 /** Client của transaction tương tác; PrismaClient cũng dùng được cho câu đọc ngoài transaction. */
 type Db = Prisma.TransactionClient;
 
 /** Một phiên đầy đủ: tên bác sĩ, tên phòng, subtype. Không có → null. */
 async function readVisit(db: Db, visitId: number): Promise<VisitRecord | null> {
-  const row = await db.phienkham.findUnique({
-    where: { ma_phien_kham: toDbId(visitId) },
+  const row = await db.phienkham.findFirst({
+    where: {
+      ma_phien_kham: toDbId(visitId),
+      loai_benh_an: { in: CLINICAL_RECORD_TYPES },
+    },
     include: VISIT_INCLUDE,
   });
   return row && toVisitRecord(row);
@@ -154,13 +160,13 @@ export class VisitsRepository {
   async listByRecord(recordId: number): Promise<RecordVisits | null> {
     const db = this.prisma.db;
     const id = toDbId(recordId);
-    const record = await db.hosobenhan.findUnique({
-      where: { ma_ho_so: id },
+    const record = await db.hosobenhan.findFirst({
+      where: { ma_ho_so: id, loai_benh_an: { in: CLINICAL_RECORD_TYPES } },
       select: { ma_benh_nhan: true },
     });
     if (!record) return null;
     const rows = await db.phienkham.findMany({
-      where: { ma_ho_so: id },
+      where: { ma_ho_so: id, loai_benh_an: { in: CLINICAL_RECORD_TYPES } },
       include: VISIT_INCLUDE,
       orderBy: { lan_kham_thu: 'asc' },
     });
@@ -173,7 +179,10 @@ export class VisitsRepository {
    */
   async listOnDate(date: string, { skip, take }: PageWindow): Promise<PageResult<DayVisit>> {
     const db = this.prisma.db;
-    const where = { ngay_kham: dateFromIso(date) } satisfies Prisma.phienkhamWhereInput;
+    const where = {
+      ngay_kham: dateFromIso(date),
+      loai_benh_an: { in: CLINICAL_RECORD_TYPES },
+    } satisfies Prisma.phienkhamWhereInput;
     const [rows, total] = await db.$transaction([
       db.phienkham.findMany({
         where,
