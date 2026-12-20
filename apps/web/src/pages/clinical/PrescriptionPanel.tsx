@@ -52,14 +52,24 @@ function IssuedPrescription({ prescription }: { prescription: PrescriptionData }
   );
 }
 
-/** Đơn thuốc của bệnh án: kê đơn (khi đang khám) và hiện đơn vừa kê. Mỗi bệnh án chỉ có một đơn (8003). */
-export function PrescriptionPanel({ record }: { record: MedicalRecordData }) {
+/**
+ * Đơn thuốc của bệnh án: kê đơn (khi đang khám) và hiện đơn vừa kê. Mỗi bệnh án chỉ có một đơn (8003).
+ * `readOnly` (trang bệnh nhân): chỉ xem đơn, không có nút kê.
+ */
+export function PrescriptionPanel({
+  record,
+  readOnly = false,
+}: {
+  record: MedicalRecordData;
+  readOnly?: boolean;
+}) {
   const recordId = record.medical_record_id;
   const [open, setOpen] = useState(false);
   const issuedQuery = useIssuedPrescription(recordId);
   const issued = issuedQuery.data;
   const create = useCreatePrescription(recordId);
   const run = useRunAction();
+  const editable = !readOnly && canExamine(record);
 
   async function handleSubmit(values: PrescriptionFormValues) {
     const ok = await run(
@@ -74,14 +84,14 @@ export function PrescriptionPanel({ record }: { record: MedicalRecordData }) {
     create.error instanceof ApiError && create.error.code === ALREADY_PRESCRIBED
       ? describeError(create.error)
       : null;
-  const canIssue = canExamine(record) && !issued && !lockedReason;
+  const canIssue = editable && !issued && !lockedReason;
 
   return (
     <Panel
       title="Đơn thuốc"
       icon={<MedicineBoxOutlined />}
       extra={
-        canExamine(record) && (
+        editable && (
           <Button type="primary" disabled={!canIssue} onClick={() => setOpen(true)}>
             Kê đơn
           </Button>

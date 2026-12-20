@@ -15,6 +15,7 @@ import { Page } from '../../layout/Page';
 import { Panel } from '../../layout/Panel';
 import { EMPTY_VALUE, firstVisitText, formatDate } from '../../lib/format-date';
 import { LabPanel } from '../clinical/LabPanel';
+import { PrescriptionPanel } from '../clinical/PrescriptionPanel';
 import { ClinicalPanel } from '../clinical/records/ClinicalPanel';
 import { VisitsPanel } from '../clinical/records/VisitsPanel';
 import { NotFoundPage } from '../NotFoundPage';
@@ -104,6 +105,7 @@ function PatientRecordContent({ record }: { record: MedicalRecordData }) {
         </Panel>
       )}
       <VisitsPanel record={record} readOnly />
+      <PrescriptionPanel record={record} readOnly />
       <LabPanel record={record} readOnly />
       <RecordLesions id={id} />
     </>

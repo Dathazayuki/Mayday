@@ -32,7 +32,7 @@ const ISSUED = {
   created_at: '2026-11-15T01:00:00.000Z',
 };
 
-function setup(post: () => Response, record = RECORD) {
+function setup(post: () => Response, record = RECORD, readOnly = false) {
   const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(post()));
   vi.stubGlobal('fetch', fetchMock);
   seedSession();
@@ -40,7 +40,7 @@ function setup(post: () => Response, record = RECORD) {
     // Tắt hiệu ứng để modal gỡ khỏi DOM ngay khi đóng (jsdom không chạy transitionend).
     <ConfigProvider theme={{ token: { motion: false } }}>
       <App>
-        <PrescriptionPanel record={record} />
+        <PrescriptionPanel record={record} readOnly={readOnly} />
       </App>
     </ConfigProvider>,
   );
@@ -65,6 +65,13 @@ describe('PrescriptionPanel', () => {
     dialog = await screen.findByRole('dialog');
     expect(within(dialog).getAllByLabelText('Tên thuốc')).toHaveLength(1);
     expect(within(dialog).getByLabelText('Tên thuốc')).toHaveValue('');
+  });
+
+  it('readOnly (trang bệnh nhân): hiện đơn đã kê, không có nút Kê đơn', async () => {
+    setup(() => okResponse(ISSUED), RECORD, true);
+    expect(await screen.findByText('Cetirizine')).toBeInTheDocument();
+    expect(screen.getByText('10mg')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kê đơn' })).not.toBeInTheDocument();
   });
 
   it('bệnh án không in_progress thì không có nút Kê đơn', () => {
