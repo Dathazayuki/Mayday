@@ -1,13 +1,11 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, extname, resolve } from 'node:path';
+import { extname } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../common/app.exception.js';
 import { LegacyW8Repository } from '../legacy-w8/legacy-w8.repository.js';
 import { toDbId } from '../prisma/db-id.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AttachmentStorageRepository } from './attachment-storage.repository.js';
 
-const UPLOADS_DIR = resolve(process.cwd(), 'uploads');
 const ANSWER_IMAGE_PURPOSE = 'ANSWER_IMAGE';
 
 export interface W9AttachmentRecord {
@@ -149,29 +147,6 @@ function safeExt(fileName: string, fileType: string): string {
   return '.jpg';
 }
 
-function toLocalFilePath(storagePath: string): string | null {
-  if (!storagePath.startsWith('uploads/')) return null;
-  const fileName = basename(storagePath);
-  return fileName ? resolve(UPLOADS_DIR, fileName) : null;
-}
-
-async function readStoredBytes(storagePath: string, fileUrl: string | null): Promise<Buffer> {
-  const localPath = toLocalFilePath(storagePath);
-  if (localPath && existsSync(localPath)) {
-    return readFileSync(localPath);
-  }
-  if (fileUrl && (fileUrl.startsWith('http://') || fileUrl.startsWith('https://'))) {
-    try {
-      const response = await fetch(fileUrl);
-      if (response.ok) {
-        return Buffer.from(await response.arrayBuffer());
-      }
-    } catch {
-      return Buffer.alloc(0);
-    }
-  }
-  return Buffer.alloc(0);
-}
 
 function toAttachment(r: AttachmentRow): W9AttachmentRecord {
   const id = String(r.attachment_id);
@@ -266,6 +241,7 @@ export class LegacyW9Repository {
   constructor(
     private readonly prisma: PrismaService,
     private readonly lesions: LegacyW8Repository,
+    private readonly files: AttachmentStorageRepository,
   ) {}
 
   private applyAttachmentMeta(row: AttachmentRow): W9AttachmentRecord {
@@ -280,7 +256,7 @@ export class LegacyW9Repository {
     };
   }
 
-  // ---- Attachments (tepdinhkem + uploads/) ----
+  // ---- Attachments (tepdinhkem + attachment-storage) ----
 
   async createAttachment(input: {
     userId: number;
@@ -332,10 +308,10 @@ export class LegacyW9Repository {
       });
     }
 
-    mkdirSync(UPLOADS_DIR, { recursive: true });
-    const storedName = `${randomUUID()}${safeExt(input.fileName, input.fileType)}`;
-    const storagePath = `uploads/${storedName}`;
-    writeFileSync(resolve(UPLOADS_DIR, storedName), input.fileData);
+    const storagePath = await this.files.save(
+      input.fileData,
+      safeExt(input.fileName, input.fileType),
+    );
 
     const safeFileName = input.fileName.trim() || 'upload.jpg';
     const byteSize = Math.max(1, input.fileSize || input.fileData.length);
@@ -407,14 +383,7 @@ export class LegacyW9Repository {
       });
       return this.applyAttachmentMeta(finalRow);
     } catch (err) {
-      const localPath = toLocalFilePath(storagePath);
-      if (localPath && existsSync(localPath)) {
-        try {
-          unlinkSync(localPath);
-        } catch {
-          // ignore cleanup failure
-        }
-      }
+      await this.files.remove(storagePath);
       throw err;
     }
   }
@@ -443,7 +412,7 @@ export class LegacyW9Repository {
       LIMIT 1`;
     const row = rows[0];
     if (!row) return null;
-    const fileData = await readStoredBytes(row.storage_path, row.file_url);
+    const fileData = await this.files.read(row.storage_path, row.file_url);
     return { ...this.applyAttachmentMeta(row), file_data: fileData };
   }
 
@@ -506,18 +475,7 @@ export class LegacyW9Repository {
     const deleted = rows[0];
     if (!deleted) return false;
 
-    const localPath = toLocalFilePath(deleted.storage_path);
-    if (localPath && existsSync(localPath)) {
-      const stillUsed = await this.prisma.db.$queryRaw<{ c: bigint }[]>`
-        SELECT COUNT(*)::bigint AS c FROM tepdinhkem WHERE duong_dan_luu_tru = ${deleted.storage_path}`;
-      if (Number(stillUsed[0]?.c ?? 0) === 0) {
-        try {
-          unlinkSync(localPath);
-        } catch {
-          // ignore cleanup failure
-        }
-      }
-    }
+    await this.files.remove(deleted.storage_path);
     return true;
   }
 

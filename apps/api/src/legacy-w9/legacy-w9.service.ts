@@ -306,6 +306,8 @@ export class LegacyW9Service {
     const att = await this.repo.findAttachment(id);
     if (!att) throw notFound();
     this.assertOwnerOrStaff(roleName, callerId, Number(att.user_id));
+    // Còn dòng tepdinhkem nhưng nội dung đã mất (tệp cũ trên đĩa máy chủ bị dọn): báo không tìm thấy.
+    if (att.file_data.length === 0) throw notFound();
     return new StreamableFile(att.file_data, { type: att.file_type });
   }
 
