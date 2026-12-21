@@ -15,6 +15,11 @@ const FEATURES = [
     description: 'Ghi điểm sẩn, điểm ngứa và xem tổng điểm tuần.',
   },
   {
+    to: '/aas7',
+    title: 'Chấm điểm AAS7',
+    description: 'Theo dõi đợt sưng phù (phù mạch) hằng ngày và tổng điểm tuần.',
+  },
+  {
     to: '/lesions',
     title: 'Tổn thương da',
     description: 'Ghi lại các đợt tổn thương, vị trí và ảnh theo từng mốc.',

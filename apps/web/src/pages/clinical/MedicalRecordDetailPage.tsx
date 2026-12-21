@@ -34,6 +34,7 @@ import { RecordSections, type RecordSection } from './records/RecordSections';
 import { SelfReportPanel } from './records/SelfReportPanel';
 import { useTransitions } from './records/TransitionModals';
 import { VisitsPanel, type VisitNavigation } from './records/VisitsPanel';
+import { Aas7DiaryPanel } from './Aas7DiaryPanel';
 import { Aas7Panel, Aas7Summary } from './Aas7Panel';
 import { Uas7Panel } from './Uas7Panel';
 
@@ -221,6 +222,14 @@ export function MedicalRecordDetailPage() {
       content: <Aas7Panel recordId={id} openVisit={(visitId) => visits.current?.open(visitId)} />,
     });
   }
+  sections.push({
+    id: 'aas7-diary',
+    label: 'Nhật ký AAS7',
+    shortLabel: 'NK AAS7',
+    icon: <BarChartOutlined />,
+    content: <Aas7DiaryPanel patientId={data.patient_id} />,
+    deferred: true,
+  });
   sections.push(
     {
       id: 'ton-thuong',

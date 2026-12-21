@@ -1,5 +1,6 @@
 import {
   BankOutlined,
+  BarChartOutlined,
   BellOutlined,
   CameraOutlined,
   FileTextOutlined,
@@ -15,6 +16,7 @@ import { RolesPage } from '../pages/admin/RolesPage';
 import { UsersPage } from '../pages/admin/UsersPage';
 import { MedicalRecordsPage } from '../pages/clinical/MedicalRecordsPage';
 import { PatientsPage } from '../pages/clinical/PatientsPage';
+import { PatientAas7Page } from '../pages/patient/PatientAas7Page';
 import { PatientLesionsPage } from '../pages/patient/PatientLesionsPage';
 import { PatientMediaPage } from '../pages/patient/PatientMediaPage';
 import { PatientNotificationsPage } from '../pages/patient/PatientNotificationsPage';
@@ -41,6 +43,7 @@ export interface NavGroup {
 export const PATIENT_NAV: NavItem[] = [
   { key: '/medical-records', label: 'Bệnh án', icon: FileTextOutlined },
   { key: '/uas7', label: 'Chấm điểm UAS7', icon: LineChartOutlined, page: PatientUas7Page },
+  { key: '/aas7', label: 'Chấm điểm AAS7', icon: BarChartOutlined, page: PatientAas7Page },
   { key: '/lesions', label: 'Tổn thương da', icon: CameraOutlined, page: PatientLesionsPage },
   { key: '/notifications', label: 'Thông báo', icon: BellOutlined, page: PatientNotificationsPage },
   { key: '/media', label: 'Kho ảnh', icon: PictureOutlined, page: PatientMediaPage },

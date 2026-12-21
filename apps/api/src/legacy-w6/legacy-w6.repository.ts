@@ -713,6 +713,10 @@ export class LegacyW6Repository {
       DELETE FROM nhatkyuashangngay
       WHERE ma_ho_so_man = ${recordId}
          OR (ma_ho_so_man IS NULL AND ma_benh_nhan = ${actor.ma_benh_nhan})`;
+    await this.prisma.db.$executeRaw`
+      DELETE FROM nhatkyaashangngay
+      WHERE ma_ho_so_man = ${recordId}
+         OR (ma_ho_so_man IS NULL AND ma_benh_nhan = ${actor.ma_benh_nhan})`;
 
     const cancelled = await this.prisma.db.$queryRaw<{ ok: boolean }[]>`
       SELECT fn_huy_ho_so(${recordId}, ${actor.actor_id}, 'DELETED') AS ok`;

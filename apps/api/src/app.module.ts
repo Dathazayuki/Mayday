@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { Aas7Module } from './aas7/aas7.module.js';
 import { AdminUsersModule } from './admin-users/admin-users.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
@@ -41,6 +42,7 @@ import { testHooksImports } from './test-hooks/test-hooks.module.js';
     AdminUsersModule,
     PatientsModule,
     MedicalRecordsModule,
+    Aas7Module,
     DashboardModule,
     NotificationsModule,
     PrescriptionsModule,

@@ -41,6 +41,7 @@ export default function RootLayout() {
           options={{ ...formScreenOptions, title: 'Sửa thông tin đã khai' }}
         />
         <Stack.Screen name="media" options={{ ...formScreenOptions, title: 'Kho ảnh của tôi' }} />
+        <Stack.Screen name="aas7" options={{ ...formScreenOptions, title: 'Chấm điểm AAS7' }} />
         <Stack.Screen
           name="lesions/new"
           options={{ ...formScreenOptions, title: 'Đợt tổn thương' }}

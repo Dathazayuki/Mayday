@@ -40,6 +40,13 @@ const SHORTCUTS: readonly {
   tone: Tone;
 }[] = [
   {
+    title: 'Chấm điểm AAS7',
+    caption: 'Theo dõi phù mạch hằng ngày',
+    href: '/aas7',
+    icon: { ios: 'chart.bar.xaxis', android: 'analytics', web: 'analytics' },
+    tone: 'primary',
+  },
+  {
     title: 'Tổn thương da',
     caption: 'Ghi nhận đợt nổi sẩn',
     href: '/lesions',
