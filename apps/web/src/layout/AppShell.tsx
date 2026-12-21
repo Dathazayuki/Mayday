@@ -11,6 +11,7 @@ const DEFAULT_TITLE = 'DrMayDay – Quản lý bệnh án mày đay';
 
 /** Khung app kiểu Cendo: sidebar cố định bên trái, mỗi trang tự dựng thanh trên bằng <Page>. */
 export function AppShell() {
+  const [compact, setCompact] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const { data: profile } = useProfile();
   const isWide = Grid.useBreakpoint().lg;
@@ -36,11 +37,14 @@ export function AppShell() {
   );
 
   return (
-    <div className="dm-shell">
+    <div className={compact ? 'dm-shell dm-shell--compact' : 'dm-shell'}>
+      <a className="dm-skip" href="#main-content">
+        Đến nội dung chính
+      </a>
       <aside className="dm-shell__sidebar">
-        <Sidebar />
+        <Sidebar compact={compact} onToggle={() => setCompact(!compact)} />
       </aside>
-      <main className="dm-shell__main">
+      <main id="main-content" tabIndex={-1} className="dm-shell__main">
         <ShellContext.Provider value={shell}>
           <Outlet />
         </ShellContext.Provider>

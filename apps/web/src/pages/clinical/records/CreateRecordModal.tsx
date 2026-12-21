@@ -13,6 +13,7 @@ import { usePatientSearch } from '../../../clinical/patients-api';
 import { useRunAction } from '../../../components/crud/use-run-action';
 import { useDebouncedValue } from '../../../lib/use-debounced-value';
 import { toCreateRecordRequest, type CreateRecordFormValues } from './create-record-request';
+import '../clinical-detail.css';
 
 /** Thời gian chờ sau phím cuối trước khi gọi API tìm bệnh nhân. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -32,26 +33,41 @@ const RECORD_TYPE_OPTIONS = RECORD_TYPES.map((type) => ({
 }));
 
 /** Ô "Bệnh nhân" mở từ trang bệnh án: tìm từ xa qua GET /doctor/patients/search (spec B, mục 8.4). */
-function PatientSearchSelect(props: {
+export function PatientSearchSelect(props: {
   id?: string;
   value?: number;
-  onChange?: (value: number) => void;
+  onChange?: (value: number | undefined) => void;
+  allowClear?: boolean;
+  className?: string;
+  'aria-label'?: string;
+  placeholder?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState('');
   const debouncedKeyword = useDebouncedValue(keyword.trim(), SEARCH_DEBOUNCE_MS);
-  const { data, isFetching } = usePatientSearch({
-    keyword: debouncedKeyword || undefined,
-    page: PAGE_DEFAULT,
-    limit: LIMIT_DEFAULT,
-  });
+  const { data, isFetching, isError } = usePatientSearch(
+    {
+      keyword: debouncedKeyword || undefined,
+      page: PAGE_DEFAULT,
+      limit: LIMIT_DEFAULT,
+    },
+    open,
+  );
+  const searching = isFetching || keyword.trim() !== debouncedKeyword;
   return (
     <Select<number>
       {...props}
       showSearch={{ filterOption: false, onSearch: setKeyword }}
-      placeholder="Tìm theo họ tên hoặc số điện thoại"
-      loading={isFetching}
-      notFoundContent={isFetching ? 'Đang tìm…' : 'Không tìm thấy bệnh nhân'}
-      options={(data?.items ?? []).map((patient) => ({
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (!nextOpen) setKeyword('');
+      }}
+      placeholder={props.placeholder ?? 'Tìm theo họ tên hoặc số điện thoại'}
+      loading={searching}
+      notFoundContent={
+        searching ? 'Đang tìm…' : isError ? 'Không tải được danh sách' : 'Không tìm thấy bệnh nhân'
+      }
+      options={(searching ? [] : (data?.items ?? [])).map((patient) => ({
         value: patient.user_id,
         label: patientLabel(patient.full_name, patient.phone),
       }))}
@@ -81,7 +97,9 @@ export function CreateRecordModal({
   async function submit(values: CreateRecordFormValues) {
     const ok = await run(async () => {
       const record = await create.mutateAsync(toCreateRecordRequest(values));
-      navigate(`/medical-records/${record.medical_record_id}`);
+      navigate(`/medical-records/${record.medical_record_id}`, {
+        state: patient ? { fromPatientRecords: patient.id } : null,
+      });
     }, 'Đã tạo bệnh án');
     if (ok) onClose();
   }
@@ -89,6 +107,8 @@ export function CreateRecordModal({
   return (
     <Modal
       title="Tạo bệnh án"
+      centered
+      width={690}
       open={open}
       onCancel={onClose}
       onOk={() => form.submit()}
@@ -98,6 +118,7 @@ export function CreateRecordModal({
       destroyOnHidden
     >
       <Form<CreateRecordFormValues>
+        className="dm-create-record"
         form={form}
         name="create-record"
         layout="vertical"
@@ -107,6 +128,7 @@ export function CreateRecordModal({
         onFinish={(values) => void submit(values)}
       >
         <Form.Item
+          className="dm-create-record__patient"
           name="patient_id"
           label="Bệnh nhân"
           rules={[{ required: true, message: 'Vui lòng chọn bệnh nhân' }]}
@@ -131,7 +153,7 @@ export function CreateRecordModal({
         <Form.Item
           name="first_visit_at"
           label="Đến khám lần đầu lúc"
-          extra="Để trống: lấy thời điểm tạo bệnh án"
+          extra="Mặc định là thời điểm tạo bệnh án"
         >
           <DatePicker
             showTime

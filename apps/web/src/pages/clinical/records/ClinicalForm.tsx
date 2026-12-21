@@ -62,15 +62,17 @@ export function ClinicalForm<T extends object>({
   return (
     <Form<ClinicalFormValues>
       form={form}
+      className="dm-clinical-form"
       name={name}
       layout="vertical"
+      scrollToFirstError={{ block: 'center', focus: true }}
       preserve={false}
       initialValues={initialValues}
       onFinish={(values) => void submit(values)}
     >
       <QueryErrorAlert error={error} />
       {children}
-      <Space>
+      <Space className="dm-clinical-form__actions">
         <Button type="primary" htmlType="submit" loading={saving}>
           Lưu
         </Button>

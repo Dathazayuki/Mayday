@@ -1,7 +1,7 @@
 import { CalendarOutlined } from '@ant-design/icons';
 import type { MedicalRecordData, VisitData } from '@drmayday/shared';
 import { Button, Collapse, Empty, Skeleton } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react';
 import { useLocation } from 'react-router';
 import { useVisits } from '../../../clinical/visits-api';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
@@ -11,6 +11,10 @@ import { VisitForm } from './VisitForm';
 
 /** Id của panel: "Thêm phiên khám" trên thẻ của bảng cột mở `/medical-records/:id#visits` (B4). */
 const VISITS_ANCHOR = 'visits';
+
+export interface VisitNavigation {
+  open: (visitId: number) => void;
+}
 
 /** "Lần n · dd/MM/yyyy · BS … · phòng …" (spec B, mục 8.7). */
 function visitTitle(visit: VisitData): string {
@@ -27,10 +31,12 @@ function visitTitle(visit: VisitData): string {
  * phiên khám" khi có `add_visit`; sửa phiên khi có `edit_visits`. Mở trang với `#visits` thì cuộn tới panel.
  */
 export function VisitsPanel({
+  ref,
   record,
   onAddVisit,
   readOnly = false,
 }: {
+  ref?: Ref<VisitNavigation>;
   record: MedicalRecordData;
   onAddVisit?: () => void;
   readOnly?: boolean;
@@ -38,6 +44,23 @@ export function VisitsPanel({
   const { data, error, isPending } = useVisits(record.medical_record_id);
   const { hash } = useLocation();
   const allowed = readOnly ? [] : record.allowed_actions;
+  const [expanded, setExpanded] = useState<string[]>([]);
+
+  // Từ bảng điểm mở đúng phiên, giữ các phiên đang nhập dở.
+  useImperativeHandle(
+    ref,
+    () => ({
+      open(visitId) {
+        const key = String(visitId);
+        const heading = document.getElementById('visit-heading-' + key);
+        if (!heading) return;
+        setExpanded((keys) => (keys.includes(key) ? keys : [...keys, key]));
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView?.({ block: 'start' });
+      },
+    }),
+    [],
+  );
 
   useEffect(() => {
     if (hash === `#${VISITS_ANCHOR}` && !isPending) {
@@ -65,9 +88,19 @@ export function VisitsPanel({
         <Skeleton active />
       ) : data && data.length > 0 ? (
         <Collapse
+          activeKey={expanded}
+          onChange={setExpanded}
           items={data.map((visit) => ({
             key: visit.visit_id,
-            label: visitTitle(visit),
+            label: (
+              <span
+                id={'visit-heading-' + visit.visit_id}
+                className="dm-visit-heading"
+                tabIndex={-1}
+              >
+                {visitTitle(visit)}
+              </span>
+            ),
             children: (
               <VisitForm
                 visit={readOnly ? { ...visit, details: null } : visit}

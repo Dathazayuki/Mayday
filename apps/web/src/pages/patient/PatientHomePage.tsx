@@ -1,9 +1,11 @@
-import { Button, Col, Row, Typography } from 'antd';
+import { RightOutlined } from '@ant-design/icons';
+import { Button } from 'antd';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../auth/useAuth';
 import { Page } from '../../layout/Page';
 import { Panel } from '../../layout/Panel';
 import { useProfile } from '../../profile/profile-api';
+import { PatientRecordList } from './PatientRecordsPage';
 
 const FEATURES = [
   { to: '/medical-records', title: 'Bệnh án', description: 'Tự khai bệnh án và xem các lần khám.' },
@@ -45,15 +47,18 @@ export function PatientHomePage() {
         </Button>
       }
     >
-      <Row gutter={[16, 16]}>
-        {FEATURES.map(({ to, title, description }) => (
-          <Col key={to} xs={24} sm={12} xxl={8}>
-            <Panel title={<Link to={to}>{title}</Link>} style={{ height: '100%' }}>
-              <Typography.Text type="secondary">{description}</Typography.Text>
-            </Panel>
-          </Col>
-        ))}
-      </Row>
+      <PatientRecordList recent />
+      <Panel title="Tiện ích">
+        <nav aria-label="Tiện ích" className="dm-patient-services">
+          {FEATURES.map(({ to, title, description }) => (
+            <Link key={to} to={to} aria-label={title}>
+              <strong>{title}</strong>
+              <span>{description}</span>
+              <RightOutlined aria-hidden />
+            </Link>
+          ))}
+        </nav>
+      </Panel>
     </Page>
   );
 }

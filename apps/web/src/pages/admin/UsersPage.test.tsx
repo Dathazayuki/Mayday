@@ -179,6 +179,14 @@ describe('UsersPage', () => {
     await user.click(within(await rowOf('Bệnh nhân Nam')).getByRole('button', { name: 'Xem' }));
     const drawer = await screen.findByRole('dialog');
     expect(await within(drawer).findByText('Công nhân')).toBeInTheDocument();
+    expect(within(drawer).getByRole('link', { name: 'Thông tin tài khoản' })).toHaveAttribute(
+      'href',
+      '/patients/3',
+    );
+    expect(within(drawer).getByRole('link', { name: 'Bệnh án' })).toHaveAttribute(
+      'href',
+      '/patients/3?tab=records',
+    );
     expect(within(drawer).getByText('1990')).toBeInTheDocument();
     expect(within(drawer).getByText('DN123')).toBeInTheDocument();
   });

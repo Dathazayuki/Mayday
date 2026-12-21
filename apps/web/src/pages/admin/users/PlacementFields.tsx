@@ -16,7 +16,7 @@ export function PlacementFields() {
       name="branch_id"
       rules={[{ required: true, message: 'Vui lòng chọn chi nhánh' }]}
     >
-      <Select options={options} />
+      <Select showSearch={{ optionFilterProp: 'label' }} options={options} />
     </Form.Item>
   );
 }

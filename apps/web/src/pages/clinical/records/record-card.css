@@ -1,0 +1,107 @@
+.dm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-sm);
+  color: var(--dm-ink);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition:
+    border-color 160ms,
+    box-shadow 160ms;
+}
+.dm-card[draggable='true'] {
+  cursor: grab;
+}
+.dm-card[draggable='true']:active {
+  cursor: grabbing;
+}
+.dm-card:hover,
+.dm-card:focus-visible {
+  border-color: var(--dm-primary);
+  box-shadow: var(--dm-shadow-soft);
+  color: var(--dm-ink);
+}
+.dm-card--busy {
+  opacity: 0.65;
+  cursor: progress;
+}
+.dm-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dm-ink2);
+  font-size: 13px;
+}
+.dm-card__name {
+  margin-top: 3px;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.dm-card__meta {
+  color: var(--dm-ink2);
+  font-size: 14px;
+}
+.dm-card__meta.num {
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.dm-card__schedule {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.dm-card__appointment {
+  color: var(--dm-primary);
+  font-weight: 500;
+}
+.dm-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dm-line2);
+}
+.dm-card:has(.dm-card__actions > :only-child) {
+  position: relative;
+}
+.dm-card__actions:has(> :only-child) {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.dm-card:has(.dm-card__actions > :only-child) .dm-card__head {
+  padding-inline-end: 36px;
+}
+.dm-card__actions > .ant-btn {
+  min-height: 32px;
+}
+.dm-card__actions > .ant-btn:last-child {
+  margin-inline-start: auto;
+  min-width: 32px;
+}
+@container records (max-width: 1050px) {
+  .dm-card {
+    padding: 10px;
+  }
+  .dm-card__actions > .ant-btn {
+    font-size: 14px;
+  }
+}
+@container records (max-width: 700px) {
+  .dm-card__actions > .ant-btn {
+    min-height: 38px;
+  }
+}

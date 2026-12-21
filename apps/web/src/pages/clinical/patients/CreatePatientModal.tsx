@@ -20,6 +20,7 @@ export function CreatePatientModal({
   return (
     <EntityFormModal<CreatePatientFormValues, never>
       modal={modal}
+      width={780}
       formName="patient"
       entityName="bệnh nhân"
       saving={create.isPending}

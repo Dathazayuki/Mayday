@@ -4,7 +4,8 @@ import {
   type AdminUserDetailData,
   type RoleData,
 } from '@drmayday/shared';
-import { Descriptions, Drawer, Skeleton } from 'antd';
+import { Drawer, Skeleton } from 'antd';
+import { Link } from 'react-router';
 import type { ReactNode } from 'react';
 import { useBranches } from '../../../admin/facilities-api';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
@@ -23,6 +24,31 @@ function roleName(roles: RoleData[], id: number): ReactNode {
   return role ? roleLabel(role) : id;
 }
 
+function FieldGroup({
+  title,
+  items,
+}: {
+  title: string;
+  items: { label: string; value: ReactNode }[];
+}) {
+  return (
+    <section className="dm-user-section">
+      <h3>{title}</h3>
+      <dl className="dm-user-fields">
+        {items.map(({ label, value }) => (
+          <div
+            key={label}
+            className={String(value).length > 24 ? 'dm-user-fields__wide' : undefined}
+          >
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function DetailBody({ detail, roles }: { detail: AdminUserDetailData; roles: RoleData[] }) {
   const branches = useBranches();
 
@@ -32,18 +58,22 @@ function DetailBody({ detail, roles }: { detail: AdminUserDetailData; roles: Rol
     { label: 'Vai trò', value: roleName(roles, detail.role_id) },
     { label: 'Giới tính', value: genderLabel(detail.gender) },
   ];
-  if (isPatientProfile(detail)) {
-    items.push(...patientFieldItems(detail));
-  } else if (isStaffDetail(detail)) {
+  if (isStaffDetail(detail)) {
     items.push({ label: 'Chi nhánh', value: nameOf(branches.data, detail.branch_id) });
   }
   return (
-    <Descriptions
-      column={1}
-      bordered
-      size="small"
-      items={items.map((i) => ({ ...i, key: i.label, children: i.value }))}
-    />
+    <>
+      {isPatientProfile(detail) && (
+        <nav aria-label="Mở hồ sơ bệnh nhân" className="dm-user-shortcuts">
+          <Link to={`/patients/${detail.user_id}`}>Thông tin tài khoản</Link>
+          <Link to={`/patients/${detail.user_id}?tab=records`}>Bệnh án</Link>
+        </nav>
+      )}
+      <FieldGroup title="Tài khoản" items={items} />
+      {isPatientProfile(detail) && (
+        <FieldGroup title="Hồ sơ bệnh nhân" items={patientFieldItems(detail)} />
+      )}
+    </>
   );
 }
 

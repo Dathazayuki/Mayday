@@ -44,7 +44,7 @@ export function CreateStaffModal({
         name="role_id"
         rules={[{ required: true, message: 'Vui lòng chọn vai trò' }]}
       >
-        <Select options={roleOptions} />
+        <Select showSearch={{ optionFilterProp: 'label' }} options={roleOptions} />
       </Form.Item>
       <PlacementFields />
     </EntityFormModal>

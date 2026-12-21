@@ -20,6 +20,7 @@ import { ClinicalPanel } from '../clinical/records/ClinicalPanel';
 import { VisitsPanel } from '../clinical/records/VisitsPanel';
 import { NotFoundPage } from '../NotFoundPage';
 import { recordIdFromPath } from './patient-session';
+import './patient-records.css';
 
 function RecordLesions({ id }: { id: number }) {
   const lesions = useMyLesionEpisodes(id);
@@ -71,6 +72,13 @@ function PatientRecordContent({ record }: { record: MedicalRecordData }) {
             </Descriptions.Item>
           )}
         </Descriptions>
+        <nav className="dm-patient-jump" aria-label="Nội dung bệnh án">
+          <a href="#self-report">Thông tin đã khai</a>
+          <a href="#visits">Các lần khám</a>
+          <a href="#prescriptions">Đơn thuốc</a>
+          <a href="#labs">Xét nghiệm</a>
+          <a href="#record-lesions">Tổn thương da</a>
+        </nav>
         {record.allowed_actions.includes('cancel') && (
           <Popconfirm
             title="Huỷ bệnh án?"
@@ -80,34 +88,46 @@ function PatientRecordContent({ record }: { record: MedicalRecordData }) {
             okButtonProps={{ danger: true }}
             onConfirm={() => cancel.mutateAsync(id).catch(() => undefined)}
           >
-            <Button danger loading={cancel.isPending}>
+            <Button danger loading={cancel.isPending} style={{ marginTop: 12 }}>
               Huỷ bệnh án
             </Button>
           </Popconfirm>
         )}
       </Panel>
-      <ClinicalPanel
-        title="Thông tin bạn đã khai"
-        note={
-          record.assigned_doctor_id !== null ? 'Bác sĩ đã tiếp nhận, thông tin chỉ xem.' : undefined
-        }
-        formName="patient-self-report"
-        blocks={[selfReportBlock(record)]}
-        editable={canEdit}
-        toChanges={recordChanges}
-        onSave={(body) => update.mutateAsync({ id, body })}
-      />
       {record.instructions && (
         <Panel title="Dặn dò của bác sĩ">
-          <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>
+          <Typography.Paragraph
+            style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginBottom: 0 }}
+          >
             {record.instructions}
           </Typography.Paragraph>
         </Panel>
       )}
+      <div className="dm-patient-section" id="self-report" tabIndex={-1}>
+        <ClinicalPanel
+          title="Thông tin bạn đã khai"
+          note={
+            record.assigned_doctor_id !== null
+              ? 'Bác sĩ đã tiếp nhận, thông tin chỉ xem.'
+              : undefined
+          }
+          formName="patient-self-report"
+          blocks={[selfReportBlock(record)]}
+          editable={canEdit}
+          toChanges={recordChanges}
+          onSave={(body) => update.mutateAsync({ id, body })}
+        />
+      </div>
       <VisitsPanel record={record} readOnly />
-      <PrescriptionPanel record={record} readOnly />
-      <LabPanel record={record} readOnly />
-      <RecordLesions id={id} />
+      <div className="dm-patient-section" id="prescriptions" tabIndex={-1}>
+        <PrescriptionPanel record={record} readOnly />
+      </div>
+      <div className="dm-patient-section" id="labs" tabIndex={-1}>
+        <LabPanel record={record} readOnly />
+      </div>
+      <div className="dm-patient-section" id="record-lesions" tabIndex={-1}>
+        <RecordLesions id={id} />
+      </div>
     </>
   );
 }

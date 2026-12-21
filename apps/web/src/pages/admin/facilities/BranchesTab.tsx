@@ -1,6 +1,9 @@
 import { FIELD_LIMITS, isValidVietnamPhone, type BranchListItem } from '@drmayday/shared';
 import { Button, Form, Input } from 'antd';
 import { EntityFormModal } from '../../../components/crud/EntityFormModal';
+import { PlusOutlined } from '@ant-design/icons';
+import { useDirectorySearch } from '../use-directory-search';
+import { CompactText } from '../../../components/crud/CompactText';
 import { EntityTable } from '../../../components/crud/EntityTable';
 import {
   useBranches,
@@ -39,23 +42,47 @@ export function BranchesTab() {
     phone: branch?.phone ?? '',
   }));
 
+  const { filtered, control } = useDirectorySearch(
+    data,
+    'Tìm chi nhánh, địa chỉ hoặc số điện thoại',
+    (branch) => `${branch.name} ${branch.address ?? ''} ${branch.phone ?? ''}`,
+  );
+
   return (
     <>
       <QueryErrorAlert error={error} />
-      <Button type="primary" onClick={modal.openCreate} style={{ marginBottom: 16 }}>
-        Thêm chi nhánh
-      </Button>
+      <div className="dm-directory-actions">
+        {control}
+        <span className="dm-directory-count">{filtered?.length ?? 0} chi nhánh</span>
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={modal.openCreate}>
+          Thêm chi nhánh
+        </Button>
+      </div>
       <EntityTable<BranchListItem>
-        data={data}
+        data={filtered}
+        emptyText="Không có chi nhánh phù hợp"
         loading={isPending}
         columns={[
-          { title: 'Tên', dataIndex: 'name' },
-          { title: 'Địa chỉ', dataIndex: 'address' },
-          { title: 'Số điện thoại', dataIndex: 'phone' },
+          {
+            title: 'Tên',
+            dataIndex: 'name',
+            className: 'dm-cell-title',
+            width: '25%',
+            render: (name: string) => <CompactText value={name} />,
+          },
+          {
+            title: 'Địa chỉ',
+            dataIndex: 'address',
+            render: (address: string) => <CompactText value={address} />,
+          },
+          { title: 'Số điện thoại', dataIndex: 'phone', width: 140, className: 'num' },
           {
             title: 'Thao tác',
+            className: 'dm-cell-wide',
+            width: 132,
             render: (_, row) => (
               <RowActions
+                name={row.name}
                 onEdit={() => modal.openEdit(row)}
                 onDelete={() => deleteRow(() => remove.mutateAsync(row.id))}
               />

@@ -1,6 +1,9 @@
 import { FIELD_LIMITS, type PermissionData } from '@drmayday/shared';
 import { Button, Form, Input } from 'antd';
 import { EntityFormModal } from '../../../components/crud/EntityFormModal';
+import { PlusOutlined } from '@ant-design/icons';
+import { useDirectorySearch } from '../use-directory-search';
+import { CompactText } from '../../../components/crud/CompactText';
 import { EntityTable } from '../../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
 import {
@@ -29,22 +32,46 @@ export function PermissionsTab() {
     description: permission?.description ?? '',
   }));
 
+  const { filtered, control } = useDirectorySearch(
+    data,
+    'Tìm theo tên quyền hoặc mô tả',
+    (permission) => `${permission.name} ${permission.description ?? ''}`,
+  );
+
   return (
     <>
       <QueryErrorAlert error={error} />
-      <Button type="primary" onClick={modal.openCreate} style={{ marginBottom: 16 }}>
-        Thêm quyền
-      </Button>
+      <div className="dm-directory-actions">
+        {control}
+        <span className="dm-directory-count">{filtered?.length ?? 0} quyền</span>
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={modal.openCreate}>
+          Thêm quyền
+        </Button>
+      </div>
       <EntityTable<PermissionData>
-        data={data}
+        data={filtered}
+        emptyText="Không có quyền phù hợp"
         loading={isPending}
         columns={[
-          { title: 'Tên quyền', dataIndex: 'name' },
-          { title: 'Mô tả', dataIndex: 'description' },
+          {
+            title: 'Tên quyền',
+            dataIndex: 'name',
+            className: 'dm-cell-title',
+            width: '35%',
+            render: (name: string) => <CompactText value={name} />,
+          },
+          {
+            title: 'Mô tả',
+            dataIndex: 'description',
+            render: (description: string | null) => <CompactText value={description} />,
+          },
           {
             title: 'Thao tác',
+            className: 'dm-cell-wide',
+            width: 132,
             render: (_, row) => (
               <RowActions
+                name={row.name}
                 onEdit={() => modal.openEdit(row)}
                 onDelete={() => deleteRow(() => remove.mutateAsync(row.id))}
               />

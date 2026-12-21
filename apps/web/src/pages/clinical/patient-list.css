@@ -1,0 +1,57 @@
+.dm-patient-list .dm-panel__toolbar {
+  container: patient-filters / inline-size;
+}
+
+.dm-patient-filters.ant-form {
+  display: grid;
+  width: 100%;
+  gap: 12px;
+  grid-template-columns:
+    minmax(230px, 2.25fr) minmax(110px, 1.1fr) repeat(2, minmax(108px, 1fr))
+    auto;
+  align-items: end;
+}
+.dm-patient-filters .ant-form-item {
+  min-width: 0;
+  margin: 0;
+}
+.dm-patient-filters .ant-form-item .ant-form-item-label {
+  padding-bottom: 5px;
+}
+.dm-patient-filters .ant-input-number {
+  width: 100%;
+}
+.dm-patient-filters__actions {
+  display: flex;
+  gap: 8px;
+}
+.dm-patient-list__account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dm-patient-list__account > .anticon {
+  color: var(--dm-ink3);
+  font-size: 12px;
+}
+@container patient-filters (max-width: 830px) {
+  .dm-patient-filters.ant-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(180px, 1fr);
+  }
+  .dm-patient-filters__keyword {
+    grid-column: span 2;
+  }
+  .dm-patient-filters__actions > .ant-btn {
+    flex: 1;
+  }
+}
+@container patient-filters (max-width: 490px) {
+  .dm-patient-filters.ant-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dm-patient-filters__keyword,
+  .dm-patient-filters__gender,
+  .dm-patient-filters__actions {
+    grid-column: 1 / -1;
+  }
+}

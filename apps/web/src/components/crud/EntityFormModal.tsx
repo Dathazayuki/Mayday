@@ -10,6 +10,7 @@ interface BaseProps<TValues extends object, TItem> {
   /** Tên đối tượng dùng trong tiêu đề và thông báo, ví dụ "chi nhánh". */
   entityName: string;
   saving: boolean;
+  width?: number;
   /** Các Form.Item của đối tượng. */
   children: ReactNode;
 }
@@ -48,6 +49,8 @@ export function EntityFormModal<TValues extends object, TItem>(
 
   return (
     <Modal
+      width={props.width}
+      className="dm-form-modal"
       title={editing === 'new' ? `Thêm ${entityName}` : `Sửa ${entityName}`}
       open={editing !== null}
       onCancel={close}
@@ -62,7 +65,7 @@ export function EntityFormModal<TValues extends object, TItem>(
         form={form}
         layout="vertical"
         onFinish={handleFinish}
-        requiredMark={false}
+        scrollToFirstError={{ block: 'center', focus: true }}
       >
         {children}
       </Form>

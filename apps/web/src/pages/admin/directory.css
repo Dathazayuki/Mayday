@@ -1,0 +1,137 @@
+.dm-remove-name {
+  display: block;
+  max-width: min(320px, calc(100vw - 88px));
+  overflow-wrap: anywhere;
+}
+.dm-directory-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.dm-directory-actions .dm-directory-search,
+.dm-user-list .dm-directory-search {
+  flex: 1 1 250px;
+  min-width: 0;
+  max-width: 420px;
+}
+.dm-directory-actions .ant-select,
+.dm-user-list .ant-select.dm-user-list__role {
+  width: min(240px, 100%);
+}
+.dm-directory-actions > .ant-btn-primary {
+  margin-inline-start: auto;
+}
+.dm-directory-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--dm-ink2);
+}
+.dm-directory-note {
+  margin-bottom: 12px;
+  color: var(--dm-ink2);
+}
+.dm-permission-list.ant-checkbox-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 8px;
+}
+.dm-permission-list .ant-checkbox-wrapper {
+  display: flex;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-sm);
+  overflow-wrap: anywhere;
+}
+.dm-permission-list .ant-checkbox-wrapper:has(:checked) {
+  background: var(--dm-primary-weak);
+  border-color: var(--dm-primary);
+}
+.dm-permission-list .ant-checkbox-wrapper > .ant-checkbox {
+  margin-top: 5px;
+}
+.dm-permission-list .ant-checkbox-wrapper .ant-checkbox-label {
+  min-width: 0;
+}
+.dm-permission-name,
+.dm-permission-description {
+  display: block;
+  font-weight: 600;
+  color: var(--dm-ink);
+}
+.dm-permission-description + .dm-permission-name {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--dm-ink2);
+}
+@container entity (640px < width <= 860px) {
+  .dm-user-list .dm-table .ant-table-row > .dm-cell-wide {
+    grid-column: 2 / -1;
+  }
+}
+.dm-user-shortcuts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.dm-user-shortcuts > a {
+  padding: 8px 12px;
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-sm);
+  font-weight: 600;
+}
+.dm-user-shortcuts > a:hover,
+.dm-user-records:hover {
+  background: var(--dm-primary-weak);
+}
+.dm-user-records {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 6px;
+  font-weight: 500;
+  min-height: 32px;
+  border-radius: var(--dm-radius-xs);
+}
+.dm-user-fields {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  overflow-wrap: anywhere;
+}
+.dm-user-fields dt {
+  font-size: 14px;
+  color: var(--dm-ink2);
+}
+.dm-user-fields dd {
+  margin: 2px 0 0;
+  font-weight: 500;
+}
+.dm-user-fields__wide {
+  grid-column: 1 / -1;
+}
+.dm-user-section + .dm-user-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--dm-line);
+}
+.dm-user-section h3 {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+@media (max-width: 640px) {
+  .dm-directory-actions .dm-directory-search,
+  .dm-user-list .dm-directory-search,
+  .dm-directory-actions .ant-select,
+  .dm-user-list .ant-select.dm-user-list__role {
+    width: 100%;
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .dm-directory-actions > .ant-btn-primary {
+    flex-grow: 1;
+  }
+}

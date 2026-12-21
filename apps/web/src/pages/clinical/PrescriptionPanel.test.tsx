@@ -32,8 +32,21 @@ const ISSUED = {
   created_at: '2026-11-15T01:00:00.000Z',
 };
 
-function setup(post: () => Response, record = RECORD, readOnly = false) {
-  const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(post()));
+function setup(
+  post: () => Response,
+  record = RECORD,
+  readOnly = false,
+  issued: typeof ISSUED | null = null,
+) {
+  // Đọc đơn hiện có và kê đơn là hai yêu cầu độc lập, có thể trả kết quả khác nhau.
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    if (method === 'GET' && url === `${BASE}/prescriptions/record/${record.medical_record_id}`) {
+      return okResponse(issued);
+    }
+    if (method === 'POST' && url === `${BASE}/prescriptions`) return post();
+    throw new Error(`Yêu cầu ngoài dự kiến: ${method} ${url}`);
+  });
   vi.stubGlobal('fetch', fetchMock);
   seedSession();
   renderApp(
@@ -68,10 +81,11 @@ describe('PrescriptionPanel', () => {
   });
 
   it('readOnly (trang bệnh nhân): hiện đơn đã kê, không có nút Kê đơn', async () => {
-    setup(() => okResponse(ISSUED), RECORD, true);
+    const fetchMock = setup(() => okResponse(ISSUED), RECORD, true, ISSUED);
     expect(await screen.findByText('Cetirizine')).toBeInTheDocument();
     expect(screen.getByText('10mg')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Kê đơn' })).not.toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(0);
   });
 
   it('bệnh án không in_progress thì không có nút Kê đơn', () => {
@@ -131,8 +145,26 @@ describe('PrescriptionPanel', () => {
     expect(screen.getByRole('button', { name: 'Kê đơn' })).toBeDisabled();
   });
 
-  it('có ghi chú muted về API xem đơn đã kê chưa có (MT-77)', () => {
-    setup(() => okResponse(ISSUED));
-    expect(screen.getByText(/MT-77/)).toBeInTheDocument();
+  it('MT-77: tải đơn đã có theo mã bệnh án, hiện ghi chú và chặn kê lại', async () => {
+    const fetchMock = setup(() => errorResponse(409, '8003'), RECORD, false, ISSUED);
+    expect(await screen.findByText('Cetirizine')).toBeInTheDocument();
+    expect(screen.getByText(/Ghi chú: Uống sau ăn/)).toBeInTheDocument();
+    expect(screen.getByText('10mg')).toBeInTheDocument();
+    const issue = screen.getByRole('button', { name: 'Kê đơn' });
+    expect(issue).toBeDisabled();
+    await userEvent.setup().click(issue);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${BASE}/prescriptions/record/12`);
+    expect(init?.method ?? 'GET').toBe('GET');
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it('khi API trả chưa có đơn thì hiện trạng thái trống và cho phép kê đơn', async () => {
+    const fetchMock = setup(() => okResponse(ISSUED));
+    expect(await screen.findByText('Chưa có đơn thuốc nào cho bệnh án này.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kê đơn' })).toBeEnabled();
+    expect(posts(fetchMock)).toHaveLength(0);
   });
 });

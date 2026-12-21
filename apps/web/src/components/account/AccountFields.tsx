@@ -27,7 +27,7 @@ export function AccountFields({
   phoneHint?: string;
 }) {
   return (
-    <>
+    <div className="dm-fields dm-fields--account">
       <Form.Item
         label="Họ và tên"
         name="full_name"
@@ -59,11 +59,12 @@ export function AccountFields({
               },
             ]}
           >
-            <Input />
+            <Input inputMode="tel" />
           </Form.Item>
           <Form.Item
             label="Mật khẩu"
             name="password"
+            extra={`Ít nhất ${PASSWORD_MIN_LENGTH} ký tự`}
             rules={[
               { required: true, message: 'Vui lòng nhập mật khẩu' },
               {
@@ -80,6 +81,6 @@ export function AccountFields({
       <Form.Item label="Giới tính" name="gender">
         <Select allowClear={withCredentials} options={[...GENDER_OPTIONS]} />
       </Form.Item>
-    </>
+    </div>
   );
 }

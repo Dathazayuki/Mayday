@@ -23,6 +23,7 @@ export function EditPatientModal({
   return (
     <EntityFormModal<ProfileFormValues, PatientData>
       modal={modal}
+      width={780}
       formName="patient-edit"
       entityName="bệnh nhân"
       saving={update.isPending}

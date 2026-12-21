@@ -122,6 +122,8 @@ describe('VisitsPanel (spec B, mục 8.7)', () => {
     await user.clear(screen.getByLabelText('Dặn dò'));
     await user.type(screen.getByLabelText('Dặn dò'), 'Tái khám sau 4 tuần');
     const aas7 = screen.getByLabelText('Điểm hoạt lực phù mạch AAS7 (/105)');
+    expect(aas7).toHaveValue('12');
+    expect(aas7.closest('form')?.querySelector('input')).toBe(aas7);
     await user.clear(aas7);
     await user.type(aas7, '20');
     await user.click(screen.getByLabelText('Phòng khám'));
@@ -135,6 +137,42 @@ describe('VisitsPanel (spec B, mục 8.7)', () => {
           url: '/visits/31',
           body: { instructions: 'Tái khám sau 4 tuần', chronic: { aas7_score: 20 }, room_id: 2 },
         },
+      ]),
+    );
+  });
+
+  it('sửa phiên mạn không tự làm tròn điểm sai và ghi số 0 khi đã chấm', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup();
+    await expand(user, 'Lần 2 · 16/11/2026 · BS NGUYỄN VĂN AN · Phòng khám 1');
+    await user.click(screen.getByRole('button', { name: 'Sửa phiên khám lần 2' }));
+    const input = screen.getByLabelText(/Điểm hoạt lực phù mạch AAS7/);
+    const save = screen.getByRole('button', { name: 'Lưu' });
+    await user.clear(input);
+    await user.type(input, '8.2');
+    await user.click(save);
+    expect(await screen.findByText('Nhập số nguyên từ 0 đến 105')).toBeInTheDocument();
+    expect(input).toHaveValue('8.2');
+    expect(patches(calls)).toHaveLength(0);
+    await user.clear(input);
+    await user.type(input, '0');
+    await user.click(save);
+    await waitFor(() =>
+      expect(patches(calls)).toEqual([{ url: '/visits/31', body: { chronic: { aas7_score: 0 } } }]),
+    );
+  });
+
+  it('sửa phiên mạn có thể xoá điểm đã lưu, không gửi thêm trường khác', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup();
+    await expand(user, 'Lần 2 · 16/11/2026 · BS NGUYỄN VĂN AN · Phòng khám 1');
+    await user.click(screen.getByRole('button', { name: 'Sửa phiên khám lần 2' }));
+    const input = screen.getByLabelText(/Điểm hoạt lực phù mạch AAS7/);
+    await user.clear(input);
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() =>
+      expect(patches(calls)).toEqual([
+        { url: '/visits/31', body: { chronic: { aas7_score: null } } },
       ]),
     );
   });
@@ -170,6 +208,8 @@ describe('VisitsPanel (spec B, mục 8.7)', () => {
     await expand(user, 'Lần 1 · 16/11/2026 · BS BÁC SĨ MẪU HAI · Chưa phân phòng');
     expect(screen.getByText('Có sẩn phù')).toBeInTheDocument();
     expect(screen.queryByText('Hiện tại có sẩn phù')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Sửa phiên khám lần 1' }));
+    expect(screen.queryByLabelText(/AAS7/)).toBeNull();
   });
 
   it('dạng cho bệnh nhân (details null, D-B21): chỉ ngày khám, ngày hẹn, dặn dò', async () => {

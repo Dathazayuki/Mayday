@@ -1,7 +1,7 @@
 import { App } from 'antd';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes, useParams } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import {
   errorResponse,
   jsonResponse,
@@ -86,6 +86,54 @@ async function openCreateAndFill(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('PatientsPage', () => {
+  it('nhận từ khoá một lần từ Tổng quan và xoá khỏi lịch sử điều hướng', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(jsonResponse(200, { code: '1000', message: 'OK', data: PATIENTS, total: 2 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    seedSession();
+    function PatientSearchProbe() {
+      const { state, search } = useLocation();
+      return (
+        <>
+          <output aria-label="Điều hướng">{JSON.stringify({ state, search })}</output>
+          <PatientsPage />
+        </>
+      );
+    }
+    renderApp(
+      <App>
+        <Routes>
+          <Route path="/" element={<Navigate to="/patients" state={{ keyword: ' Mai ' }} />} />
+          <Route path="/patients" element={<PatientSearchProbe />} />
+        </Routes>
+      </App>,
+    );
+    await screen.findByText('Lê Thị Mai');
+    expect(screen.getByLabelText('Từ khoá')).toHaveValue('Mai');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Điều hướng')).toHaveTextContent('{"state":null,"search":""}'),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${BASE}/doctor/patients/search?keyword=Mai&page=1&limit=20`,
+      expect.anything(),
+    );
+  });
+
+  it('đặt lại cả nội dung bộ lọc và kết quả sau khi tìm', async () => {
+    const calls = setup();
+    const user = userEvent.setup();
+    await screen.findByText('Lê Thị Mai');
+    await user.type(screen.getByLabelText('Từ khoá'), 'Mai');
+    await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
+    await waitFor(() => expect(searchCalls(calls).at(-1)!.url).toContain('keyword=Mai'));
+    await user.click(screen.getByRole('button', { name: 'Đặt lại' }));
+    expect(screen.getByLabelText('Từ khoá')).toHaveValue('');
+    await waitFor(() =>
+      expect(searchCalls(calls).at(-1)!.url).toBe(`${BASE}/doctor/patients/search?page=1&limit=20`),
+    );
+  });
+
   it('gọi tìm kiếm với page/limit mặc định và hiện danh sách', async () => {
     const calls = setup();
     expect(await screen.findByText('Lê Thị Mai')).toBeInTheDocument();

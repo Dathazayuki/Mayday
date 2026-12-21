@@ -1,0 +1,113 @@
+.dm-patient-records {
+  container: patient-records / inline-size;
+}
+.dm-history-filters,
+.dm-patient-record > a,
+.dm-patient-instructions,
+.dm-patient-services,
+.dm-patient-services > a {
+  display: grid;
+  gap: 8px 16px;
+  align-items: center;
+  min-width: 0;
+}
+.dm-history-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 24%) auto;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--dm-line);
+}
+.dm-patient-record {
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.dm-patient-record > a {
+  grid-template-columns: 1fr 1fr 1.6fr 130px auto;
+  min-height: 44px;
+  color: var(--dm-ink);
+}
+.dm-patient-record > a strong,
+.dm-patient-services > a strong {
+  color: var(--dm-primary-active);
+  font-weight: 600;
+  font-size: 16px;
+}
+.dm-patient-record > a:hover strong,
+.dm-patient-services > a:hover strong {
+  text-decoration: underline;
+}
+.dm-patient-instructions {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  color: var(--dm-ink2);
+  margin-top: 4px;
+}
+.dm-patient-record .dm-badge {
+  justify-self: start;
+}
+.dm-patient-services {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  align-items: stretch;
+  gap: 14px 22px;
+}
+.dm-patient-services > a {
+  grid-template-columns: 1fr auto;
+  padding: 12px;
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-sm);
+  color: var(--dm-ink2);
+  gap: 4px 10px;
+}
+.dm-patient-services > a:hover {
+  background-color: var(--dm-row-hover);
+}
+.dm-patient-services > a .anticon {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.dm-patient-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dm-line);
+}
+.dm-patient-jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: var(--dm-radius-xs);
+  background-color: var(--dm-primary-weak);
+  color: var(--dm-primary-active);
+  font-weight: 500;
+}
+.dm-patient-section {
+  scroll-margin-block-start: 12px;
+  overflow-wrap: anywhere;
+}
+@container patient-records (max-width: 760px) {
+  .dm-patient-record > a {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px 8px;
+  }
+  .dm-patient-record > a .dm-badge {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .dm-patient-record > a .anticon {
+    grid-row: 1 / 4;
+    grid-column: 3;
+  }
+  .dm-patient-record > a > span:nth-child(2),
+  .dm-patient-record > a > span:nth-child(3) {
+    grid-column: 1 / 3;
+  }
+  .dm-history-filters {
+    grid-template-columns: 1fr auto;
+  }
+  .dm-history-filters > :first-child {
+    grid-column: 1 / -1;
+  }
+}

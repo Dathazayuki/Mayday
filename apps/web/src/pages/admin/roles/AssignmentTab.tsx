@@ -1,5 +1,5 @@
 import { describeError } from '@drmayday/shared';
-import { App, Button, Checkbox, Select, Space } from 'antd';
+import { App, Button, Checkbox, Select, Skeleton } from 'antd';
 import { useState } from 'react';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
 import {
@@ -63,11 +63,12 @@ export function AssignmentTab() {
   return (
     <>
       <QueryErrorAlert error={roles.error ?? permissions.error ?? assignment.error} />
-      <Space style={{ marginBottom: 16 }}>
+      <div className="dm-directory-actions">
         <Select
           placeholder="Chọn vai trò"
           aria-label="Chọn vai trò"
-          style={{ minWidth: 240 }}
+          showSearch={{ optionFilterProp: 'label' }}
+          disabled={save.isPending}
           loading={roles.isPending}
           options={(roles.data ?? []).map((role) => ({ value: role.id, label: roleLabel(role) }))}
           value={roleId}
@@ -76,18 +77,56 @@ export function AssignmentTab() {
             setDraft(undefined);
           }}
         />
+        {roleId !== undefined && assigned && permissions.data && (
+          <span className="dm-directory-count" aria-live="polite">
+            Đã chọn {selected.length}/{permissions.data.length} quyền
+            {canSave && ` · Thêm ${toAdd.length}, thu hồi ${toRemove.length}`}
+          </span>
+        )}
         <Button type="primary" disabled={!canSave} loading={save.isPending} onClick={handleSave}>
           Lưu phân quyền
         </Button>
-      </Space>
+      </div>
+      {roleId === undefined && (
+        <p className="dm-directory-note">
+          Chọn vai trò để xem và chỉnh sửa các quyền đang được gán.
+        </p>
+      )}
       {roleId !== undefined && (
-        <Checkbox.Group
-          disabled={assigned === undefined}
-          value={selected}
-          onChange={(values) => setDraft(values as number[])}
-          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-          options={(permissions.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
-        />
+        <>
+          {(permissions.isPending || assignment.isPending) && (
+            <Skeleton active paragraph={{ rows: 2 }} />
+          )}
+          {!permissions.isPending && !assignment.isPending && (
+            <Checkbox.Group<number>
+              className="dm-permission-list"
+              disabled={assigned === undefined || save.isPending}
+              value={selected}
+              onChange={setDraft}
+            >
+              {permissions.data?.map((permission) => (
+                <Checkbox
+                  key={permission.id}
+                  value={permission.id}
+                  aria-label={permission.name}
+                  aria-describedby={
+                    permission.description ? `permission-${permission.id}` : undefined
+                  }
+                >
+                  {permission.description && (
+                    <span className="dm-permission-description" id={`permission-${permission.id}`}>
+                      {permission.description}
+                    </span>
+                  )}
+                  <span className="dm-permission-name">{permission.name}</span>
+                </Checkbox>
+              ))}
+            </Checkbox.Group>
+          )}
+          {permissions.data?.length === 0 && (
+            <p className="dm-directory-note">Chưa có quyền hạn.</p>
+          )}
+        </>
       )}
     </>
   );

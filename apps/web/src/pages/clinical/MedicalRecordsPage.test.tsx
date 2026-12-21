@@ -55,7 +55,12 @@ function setup(path = '/medical-records', listTotal?: number) {
       }
       if (pathname.endsWith('/doctor/patients/search')) {
         return Promise.resolve(
-          jsonResponse(200, { code: '1000', message: 'OK', data: [], total: 0 }),
+          jsonResponse(200, {
+            code: '1000',
+            message: 'OK',
+            data: [{ user_id: 7, full_name: 'Lê Mai', phone: '0911111111' }],
+            total: 1,
+          }),
         );
       }
       return Promise.resolve(okResponse({}));
@@ -88,6 +93,34 @@ const urlsOf = (calls: Call[], part: string) =>
   calls.filter((c) => c.url.includes(part)).map((c) => c.url);
 
 describe('MedicalRecordsPage: hai chế độ, bộ lọc trên URL (spec B, mục 8.5)', () => {
+  it('lọc theo bệnh nhân ở hai chế độ mà không đưa thông tin cá nhân lên URL', async () => {
+    const calls = setup();
+    const user = userEvent.setup();
+    await screen.findByRole('region', { name: 'Cột Chờ tiếp nhận' });
+    expect(urlsOf(calls, '/doctor/patients/search')).toHaveLength(0);
+    await user.click(screen.getByLabelText('Lọc bệnh án theo bệnh nhân'));
+    await user.click(await screen.findByTitle('Lê Mai · 0911111111'));
+    await waitFor(() =>
+      expect(urlsOf(calls, '/medical_records/status-counts').at(-1)).toContain('patient_id=7'),
+    );
+    expect(urlsOf(calls, 'status=pending').at(-1)).toContain('patient_id=7');
+    await user.click(screen.getByText('Bảng'));
+    await screen.findByRole('tab', { name: 'Tất cả (3)' });
+    await waitFor(() =>
+      expect(urlsOf(calls, '/medical_records/all').at(-1)).toContain('patient_id=7&page=1'),
+    );
+    expect(url()).toBe('?view=table');
+  });
+
+  it('đổi trạng thái bệnh án bằng bàn phím', async () => {
+    setup('/medical-records?view=table');
+    const user = userEvent.setup();
+    (await screen.findByRole('tab', { name: 'Tất cả (3)' })).focus();
+    await user.keyboard('{End}{Enter}');
+    await waitFor(() => expect(url()).toBe('?view=table&status=cancelled'));
+    expect(screen.getByRole('tab', { name: 'Đã huỷ (1)' })).toHaveFocus();
+  });
+
   it('mặc định mở chế độ cột (D-B25): Chờ tiếp nhận, Đang khám, Hoàn tất; Nháp thu gọn; chưa có bảng', async () => {
     setup();
     const pending = await screen.findByRole('region', { name: 'Cột Chờ tiếp nhận' });

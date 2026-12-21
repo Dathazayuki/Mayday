@@ -1,7 +1,8 @@
-import type {
-  MedicalRecordCountsQuery,
-  MedicalRecordListItem,
-  MedicalRecordStatus,
+import {
+  MEDICAL_RECORD_STATUS_LABELS,
+  type MedicalRecordCountsQuery,
+  type MedicalRecordListItem,
+  type MedicalRecordStatus,
 } from '@drmayday/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -11,6 +12,7 @@ import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
 import { BoardColumn } from './BoardColumn';
 import { RecordCard, type RecordCardAction } from './RecordCard';
 import { useTransitions } from './TransitionModals';
+import './record-board.css';
 
 /**
  * Cột của bảng (spec B, mục 8.5, D-B25): Chờ tiếp nhận, Đang khám, Hoàn tất đầy đủ; Nháp thu gọn (B không
@@ -38,6 +40,7 @@ export function RecordBoard({
 }) {
   const navigate = useNavigate();
   const counts = useStatusCounts(filter);
+  const [mobileColumn, setMobileColumn] = useState<MedicalRecordStatus>('pending');
   const transitions = useTransitions();
   const [expanded, setExpanded] = useState<ReadonlySet<MedicalRecordStatus>>(() => new Set());
   /** Thẻ đang được kéo; null khi không kéo. */
@@ -48,6 +51,8 @@ export function RecordBoard({
   const visibleStatuses = COLUMNS.map(({ status }) => status).filter(
     (status) => status !== 'cancelled' || showCancelled,
   );
+
+  const activeColumn = visibleStatuses.includes(mobileColumn) ? mobileColumn : 'pending';
 
   function toggle(status: MedicalRecordStatus) {
     setExpanded((current) => {
@@ -75,12 +80,29 @@ export function RecordBoard({
   return (
     <>
       <QueryErrorAlert error={counts.error} />
+      <div className="dm-board-nav" role="group" aria-label="Chọn cột bệnh án">
+        {visibleStatuses.map((status) => (
+          <button
+            type="button"
+            key={status}
+            aria-pressed={activeColumn === status}
+            onClick={() => {
+              setMobileColumn(status);
+              if (!expanded.has(status)) setExpanded((current) => new Set(current).add(status));
+            }}
+          >
+            {MEDICAL_RECORD_STATUS_LABELS[status]}
+            {counts.data && <span className="num">{counts.data[status]}</span>}
+          </button>
+        ))}
+      </div>
       <div className="dm-board">
         {COLUMNS.filter(({ status }) => visibleStatuses.includes(status)).map(
           ({ status, collapsible }) => (
             <BoardColumn
               key={status}
               status={status}
+              activeOnMobile={status === activeColumn}
               filter={filter}
               count={counts.data?.[status]}
               collapsed={collapsible && !expanded.has(status)}

@@ -1,9 +1,4 @@
-import '@fontsource/be-vietnam-pro/400.css';
-import '@fontsource/be-vietnam-pro/500.css';
-import '@fontsource/be-vietnam-pro/600.css';
-import '@fontsource/be-vietnam-pro/700.css';
-import '@fontsource/sora/500.css';
-import '@fontsource/sora/600.css';
+import '@fontsource-variable/source-sans-3';
 import '@fontsource/sora/700.css';
 import './theme/global.css';
 import './layout/layout.css';

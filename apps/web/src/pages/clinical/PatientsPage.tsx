@@ -1,3 +1,4 @@
+import { PlusOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
 import {
   GENDER_OPTIONS,
   LIMIT_DEFAULT,
@@ -6,30 +7,43 @@ import {
   type PatientSearchItem,
   type PatientSearchQuery,
 } from '@drmayday/shared';
-import { SearchOutlined, UserAddOutlined } from '@ant-design/icons';
 import { Button, Form, Input, InputNumber, Select } from 'antd';
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { usePatientSearch } from '../../clinical/patients-api';
+import { CompactText } from '../../components/crud/CompactText';
 import { EntityTable } from '../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../components/crud/QueryErrorAlert';
 import { usePageClamp } from '../../components/crud/use-page-clamp';
 import { useEntityModal } from '../../components/crud/use-entity-modal';
-import { PersonCell } from '../../components/PersonCell';
 import { Page } from '../../layout/Page';
 import { Panel, PanelToolbar } from '../../layout/Panel';
+import { EMPTY_VALUE } from '../../lib/format-date';
 import { AccountBadge } from './patients/AccountBadge';
 import { CreatePatientModal } from './patients/CreatePatientModal';
 import type { CreatePatientFormValues } from './patients/create-patient-request';
+import './patient-list.css';
 
 type Filters = Pick<PatientSearchQuery, 'keyword' | 'gender' | 'min_year' | 'max_year'>;
 
 const GENDER_LABELS = Object.fromEntries(GENDER_OPTIONS.map((o) => [o.value, o.label]));
 
-/** Tìm bệnh nhân (docpat01) và thêm bệnh nhân (docpat02); bấm dòng mở trang chi tiết (spec B, mục 8.2). */
+/** Từ khoá nhập ở Tổng quan chỉ được chuyển qua trạng thái điều hướng, không ghi vào URL. */
 export function PatientsPage() {
   const navigate = useNavigate();
-  const [filters, setFilters] = useState<Filters>({});
+  const { state, pathname, search, hash } = useLocation();
+  const [keyword] = useState(() =>
+    typeof state?.keyword === 'string' ? state.keyword.trim() || undefined : undefined,
+  );
+  // Chỉ giữ từ khoá trong phiên hiển thị này, kể cả khi dùng nút quay lại sau đăng xuất.
+  useEffect(() => {
+    if (typeof state?.keyword === 'string') {
+      void navigate({ pathname, search, hash }, { replace: true, state: null });
+    }
+  }, [state, pathname, search, hash, navigate]);
+
+  const [form] = Form.useForm<Filters>();
+  const [filters, setFilters] = useState<Filters>({ keyword });
   const [page, setPage] = useState(PAGE_DEFAULT);
   const [limit, setLimit] = useState(LIMIT_DEFAULT);
   const createModal = useEntityModal<CreatePatientFormValues, never>(() => ({}));
@@ -42,27 +56,32 @@ export function PatientsPage() {
 
   usePageClamp({ data, isPlaceholderData, page, limit, setPage });
 
+  function resetFilters() {
+    form.resetFields();
+    form.setFieldValue('keyword', '');
+    setFilters({});
+    setPage(PAGE_DEFAULT);
+  }
+
   return (
     <Page
       title="Bệnh nhân"
-      subtitle="Tìm kiếm, thêm mới và xem hồ sơ bệnh nhân"
+      subtitle={data && !isPlaceholderData ? `${data.total} bệnh nhân` : undefined}
       actions={
-        <Button
-          type="primary"
-          icon={<UserAddOutlined aria-hidden />}
-          onClick={createModal.openCreate}
-        >
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={createModal.openCreate}>
           Thêm bệnh nhân
         </Button>
       }
     >
       <QueryErrorAlert error={error} />
-      <Panel flush>
+      <Panel flush className="dm-patient-list">
         <PanelToolbar>
           <Form<Filters>
-            layout="inline"
+            className="dm-patient-filters"
+            form={form}
+            layout="vertical"
             name="patient-filters"
-            style={{ rowGap: 12 }}
+            initialValues={{ keyword }}
             onFinish={(values) => {
               setFilters({
                 keyword: values.keyword?.trim() || undefined,
@@ -73,36 +92,40 @@ export function PatientsPage() {
               setPage(PAGE_DEFAULT);
             }}
           >
-            <Form.Item label="Từ khoá" name="keyword">
+            <Form.Item label="Từ khoá" name="keyword" className="dm-patient-filters__keyword">
               <Input
-                prefix={<SearchOutlined />}
+                prefix={<SearchOutlined aria-hidden />}
                 placeholder="Họ tên hoặc số điện thoại"
                 allowClear
               />
             </Form.Item>
-            <Form.Item label="Giới tính" name="gender">
+            <Form.Item label="Giới tính" name="gender" className="dm-patient-filters__gender">
               <Select<Gender>
                 allowClear
                 aria-label="Lọc theo giới tính"
+                placeholder="Tất cả"
                 options={[...GENDER_OPTIONS]}
-                style={{ minWidth: 120 }}
               />
             </Form.Item>
             <Form.Item label="Từ năm sinh" name="min_year">
-              <InputNumber precision={0} />
+              <InputNumber precision={0} controls={false} inputMode="numeric" placeholder="Năm" />
             </Form.Item>
             <Form.Item label="Đến năm sinh" name="max_year">
-              <InputNumber precision={0} />
+              <InputNumber precision={0} controls={false} inputMode="numeric" placeholder="Năm" />
             </Form.Item>
-            <Button type="primary" htmlType="submit">
-              Tìm kiếm
-            </Button>
+            <div className="dm-patient-filters__actions">
+              <Button type="primary" htmlType="submit">
+                Tìm kiếm
+              </Button>
+              <Button onClick={resetFilters}>Đặt lại</Button>
+            </div>
           </Form>
         </PanelToolbar>
         <EntityTable<PatientSearchItem>
           rowKey="user_id"
           data={data?.items}
           loading={isPending || isPlaceholderData}
+          emptyText="Không tìm thấy bệnh nhân"
           onRowClick={(row) => navigate(`/patients/${row.user_id}`)}
           pagination={{
             current: page,
@@ -117,28 +140,33 @@ export function PatientsPage() {
           columns={[
             {
               title: 'Họ và tên',
+              className: 'dm-cell-wide dm-cell-title',
               dataIndex: 'full_name',
-              render: (name: string) => <PersonCell name={name} />,
+              width: '30%',
+              render: (name: string) => <CompactText value={name} />,
             },
-            {
-              title: 'Số điện thoại',
-              dataIndex: 'phone',
-              render: (phone: string) => <span className="num">{phone}</span>,
-            },
+            { title: 'Số điện thoại', dataIndex: 'phone', width: '21%', className: 'num' },
             {
               title: 'Giới tính',
               dataIndex: 'gender',
-              render: (gender: Gender | null) => (gender ? GENDER_LABELS[gender] : ''),
+              width: '15%',
+              render: (gender: Gender | null) => (gender ? GENDER_LABELS[gender] : EMPTY_VALUE),
             },
             {
               title: 'Năm sinh',
               dataIndex: 'year_of_birth',
-              render: (year: number | null) => year !== null && <span className="num">{year}</span>,
+              width: '16%',
+              render: (year: number | null) => <span className="num">{year ?? EMPTY_VALUE}</span>,
             },
             {
               title: 'Tài khoản',
               dataIndex: 'has_account',
-              render: (hasAccount: boolean) => <AccountBadge hasAccount={hasAccount} />,
+              render: (hasAccount: boolean) => (
+                <span className="dm-patient-list__account">
+                  <AccountBadge hasAccount={hasAccount} />
+                  <RightOutlined aria-hidden />
+                </span>
+              ),
             },
           ]}
         />

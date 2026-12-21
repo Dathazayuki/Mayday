@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api';
 import { useInvalidatingMutation } from '../components/crud/use-invalidating-mutation';
 
-const UAS7_KEY = ['uas7-scores'] as const;
+export const UAS7_KEY = ['uas7-scores'] as const;
 
 const isValidPatientId = (patientId: number) => Number.isInteger(patientId) && patientId > 0;
 

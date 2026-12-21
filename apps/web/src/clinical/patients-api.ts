@@ -14,8 +14,10 @@ const PATIENTS_KEY = ['patients'] as const;
 /** Tìm bệnh nhân phía server (total nằm ngoài data); giữ trang cũ trên màn hình trong lúc tải trang mới. */
 export function usePatientSearch(
   query: Required<Pick<PatientSearchQuery, 'page' | 'limit'>> & PatientSearchQuery,
+  enabled = true,
 ) {
   return useQuery({
+    enabled,
     queryKey: [...PATIENTS_KEY, 'search', query],
     queryFn: () => apiClient.getPage<PatientSearchItem>('/doctor/patients/search', { ...query }),
     placeholderData: keepPreviousData,

@@ -1,5 +1,6 @@
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Form, Input, Modal, Space } from 'antd';
+import { Button, Form, Input, Modal } from 'antd';
+import './clinical-detail.css';
 
 export interface ItemField {
   name: string;
@@ -34,6 +35,7 @@ export function ItemsFormModal<TValues extends Values>({
   const [form] = Form.useForm<TValues>();
   return (
     <Modal
+      centered
       title={title}
       open={open}
       onCancel={onClose}
@@ -57,7 +59,7 @@ export function ItemsFormModal<TValues extends Values>({
           {(rows, { add, remove }) => (
             <>
               {rows.map((row) => (
-                <Space key={row.key} align="start" wrap style={{ display: 'flex' }}>
+                <div key={row.key} className="dm-prescription-line">
                   {fields.map(({ name, label, required }) => (
                     <Form.Item
                       key={name}
@@ -84,9 +86,8 @@ export function ItemsFormModal<TValues extends Values>({
                     icon={<MinusCircleOutlined />}
                     disabled={rows.length === 1}
                     onClick={() => remove(row.name)}
-                    style={{ marginTop: 30 }}
                   />
-                </Space>
+                </div>
               ))}
               <Button
                 type="dashed"

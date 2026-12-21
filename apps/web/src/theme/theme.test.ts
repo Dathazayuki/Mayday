@@ -8,9 +8,9 @@ describe('theme', () => {
     document.head.querySelector('style[data-dm="tokens"]')?.remove();
   });
 
-  it('màu Web chính là bảng màu dùng chung (Xanh ngọc y khoa)', () => {
-    expect(colors).toBe(palette);
-    expect(colors.primary).toBe('#0C7C77');
+  it('màu Web kế thừa màu thương hiệu và dùng màu chữ đậm hơn', () => {
+    expect(colors.onBrand).toBe(palette.onBrand);
+    expect(colors.primary).toBe('#076B68');
     expect(gradients.brand).toBe('linear-gradient(120deg, #0A5F5B 0%, #0C7C77 55%, #1A9E92 100%)');
   });
 
@@ -23,26 +23,26 @@ describe('theme', () => {
       colorTextTertiary: colors.ink3,
       colorBorder: colors.line,
       fontFamily: fonts.sans,
-      fontSize: 14,
-      borderRadius: 10,
-      borderRadiusSM: 6,
-      borderRadiusLG: 16,
+      fontSize: 16,
+      borderRadius: 7,
+      borderRadiusSM: 5,
+      borderRadiusLG: 11,
       controlHeight: 38,
     });
     expect(appTheme.components?.Table).toMatchObject({
-      headerBg: colors.surface,
-      headerColor: colors.ink3,
+      headerBg: colors.tableHead,
+      headerColor: colors.ink2,
       headerSplitColor: 'transparent',
       rowHoverBg: colors.rowHover,
       rowSelectedBg: colors.primaryWeak,
-      cellPaddingBlock: 12,
-      cellPaddingInline: 16,
+      cellPaddingBlock: 10,
+      cellPaddingInline: 14,
     });
     expect(appTheme.components?.Button).toMatchObject({ fontWeight: 600, defaultShadow: 'none' });
     expect(appTheme.components?.Tabs).toMatchObject({ inkBarColor: colors.primary });
     expect(appTheme.components?.Modal).toMatchObject({
       borderRadiusLG: radius.lg,
-      titleFontSize: 17,
+      titleFontSize: 20,
       boxShadow: shadows.pop,
     });
   });
@@ -54,7 +54,7 @@ describe('theme', () => {
     expect(vars['--dm-ink2']).toBe(colors.ink2);
     expect(vars['--dm-row-hover']).toBe(colors.rowHover);
     expect(vars['--dm-font-num']).toBe(fonts.num);
-    expect(vars['--dm-radius-md']).toBe('16px');
+    expect(vars['--dm-radius-md']).toBe('11px');
     expect(vars['--dm-shadow-soft']).toBe(shadows.soft);
     expect(vars['--dm-gradient-brand']).toBe(gradients.brand);
     expect(Object.keys(vars)).toHaveLength(
@@ -64,7 +64,7 @@ describe('theme', () => {
         Object.keys(shadows).length +
         Object.keys(gradients).length,
     );
-    expect(cssVariablesBlock()).toMatch(/^:root \{\n {2}--dm-primary: #0C7C77;\n/);
+    expect(cssVariablesBlock()).toMatch(/^:root \{\n {2}--dm-primary: #076B68;\n/);
   });
 
   it('gắn khối biến CSS vào <head> đúng một lần', () => {

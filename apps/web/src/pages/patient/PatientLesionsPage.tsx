@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { useMyLesionEpisodes } from '../../clinical/lesions-api';
 import { usePatientHistory } from '../../clinical/medical-records-api';
 import { ItemList } from '../../components/ItemList';
+import { CompactText } from '../../components/crud/CompactText';
 import { QueryErrorAlert } from '../../components/crud/QueryErrorAlert';
 import { Page } from '../../layout/Page';
 import { Panel } from '../../layout/Panel';
@@ -53,7 +54,11 @@ export function PatientLesionsPage() {
             rowKey={(episode) => episode.episode_id}
             emptyText="Bạn chưa ghi đợt tổn thương nào"
             renderItem={(episode) => (
-              <Space orientation="vertical" size={0}>
+              <Space
+                orientation="vertical"
+                size={0}
+                style={{ minWidth: 0, overflowWrap: 'anywhere' }}
+              >
                 <Link to={`/lesions/${encodeURIComponent(episode.episode_id)}`}>
                   {episode.name}
                 </Link>
@@ -61,7 +66,7 @@ export function PatientLesionsPage() {
                   Bệnh án #{episode.medical_record_id}
                   {episode.occurred_at && ` · ${formatDisplayLesionDateTime(episode.occurred_at)}`}
                 </Typography.Text>
-                {episode.description && <span>{episode.description}</span>}
+                {episode.description && <CompactText value={episode.description} />}
               </Space>
             )}
           />

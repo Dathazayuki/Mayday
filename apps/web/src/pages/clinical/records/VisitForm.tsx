@@ -8,6 +8,7 @@ import { ClinicalDescriptions } from './ClinicalDescriptions';
 import { ClinicalFieldset } from './ClinicalFieldset';
 import { ClinicalForm } from './ClinicalForm';
 import { RoomField } from './RoomField';
+import { VisitAas7Field } from './VisitAas7Field';
 
 /**
  * Một phiên khám trong panel "Phiên khám" (`VisitForm`, spec B mục 8.7): xem lõi (mục 3.5) và khối theo
@@ -30,6 +31,13 @@ export function VisitForm({
   const blocks = visitBlocks(visit, recordType);
 
   if (editing && editable) {
+    // Chỉ tách ô khỏi phần hiển thị, giữ đủ bộ mô tả để so sánh khi lập PATCH.
+    const chronic = editing.blocks.some((block) => block.path === 'chronic');
+    const otherFields = editing.blocks.map((block) =>
+      block.path === 'chronic'
+        ? { ...block, fields: block.fields.filter((field) => field.key !== 'aas7_score') }
+        : block,
+    );
     // Dữ liệu chụp lúc bấm "Sửa" dùng cho cả giá trị ban đầu lẫn phép so sánh (dữ liệu tải lại giữa chừng không thành thay đổi).
     return (
       <ClinicalForm
@@ -42,8 +50,11 @@ export function VisitForm({
         onSave={(body) => update.mutateAsync({ id: visit.visit_id, body })}
         onClose={() => setEditing(null)}
       >
-        <RoomField />
-        <ClinicalFieldset blocks={editing.blocks} />
+        <div className={chronic ? 'dm-visit-overview' : undefined}>
+          {chronic && <VisitAas7Field />}
+          <RoomField />
+        </div>
+        <ClinicalFieldset blocks={otherFields} />
       </ClinicalForm>
     );
   }

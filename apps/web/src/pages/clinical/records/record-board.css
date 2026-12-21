@@ -1,0 +1,194 @@
+.dm-board-nav {
+  display: none;
+}
+.dm-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  overflow-x: auto;
+}
+.dm-board__col {
+  --column-color: var(--dm-ink2);
+  --column-tint: var(--dm-line);
+  display: flex;
+  flex: 1 0 216px;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--dm-bg);
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-md);
+  transition:
+    background 160ms,
+    border-color 160ms,
+    opacity 160ms;
+}
+.dm-board__col--pending {
+  --column-color: var(--dm-amber);
+  --column-tint: var(--dm-amber-weak);
+}
+.dm-board__col--in_progress {
+  --column-color: var(--dm-primary);
+  --column-tint: var(--dm-primary-weak);
+}
+.dm-board__col--completed {
+  --column-color: var(--dm-green);
+  --column-tint: var(--dm-green-weak);
+}
+.dm-board__col--cancelled {
+  --column-color: var(--dm-red);
+  --column-tint: var(--dm-red-weak);
+}
+.dm-board__col--collapsed {
+  flex: 0 0 44px;
+}
+.dm-board__col--collapsed.dm-board__col--target {
+  flex-basis: 96px;
+  align-self: stretch;
+}
+.dm-board__drop-hint {
+  font-size: 13px;
+  color: var(--dm-ink2);
+}
+.dm-board__col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+}
+.dm-board__col-head .ant-btn {
+  margin-left: auto;
+}
+.dm-board__col-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--dm-ink);
+}
+.dm-board__count {
+  padding: 1px 7px;
+  border-radius: var(--dm-radius-xs);
+  background: var(--column-tint);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--column-color);
+}
+.dm-board__expand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 0;
+  border: 0;
+  border-radius: var(--dm-radius-md);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.dm-board__expand:hover {
+  background: var(--dm-line2);
+}
+.dm-board__expand .dm-board__col-title {
+  writing-mode: vertical-rl;
+}
+.dm-board__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 10px 10px;
+  max-height: max(330px, calc(100dvh - 280px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.dm-board__empty {
+  padding: 20px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--dm-ink2);
+}
+.dm-board__col--target {
+  background: var(--dm-primary-weak);
+  border-color: var(--dm-primary);
+}
+.dm-board__col--muted {
+  opacity: 0.5;
+}
+
+@container records (max-width: 850px) {
+  .dm-board {
+    gap: 8px;
+    padding: 10px;
+  }
+  .dm-board__col:not(.dm-board__col--collapsed) {
+    flex-basis: 202px;
+  }
+  .dm-board__cards {
+    padding: 0 6px 6px;
+  }
+  .dm-board__col-head {
+    padding: 10px;
+  }
+}
+@container records (max-width: 700px) {
+  .dm-board-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 12px 12px 0;
+  }
+  .dm-board-nav button {
+    flex: 1 0 auto;
+    background: var(--dm-surface);
+    color: var(--dm-ink2);
+    border: 1px solid var(--dm-line);
+    border-radius: var(--dm-radius-sm);
+    padding: 8px;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .dm-board-nav button[aria-pressed='true'] {
+    color: var(--dm-primary);
+    background: var(--dm-primary-weak);
+    border-color: var(--dm-primary);
+    font-weight: 600;
+  }
+  .dm-board-nav .num {
+    margin-inline-start: 6px;
+    font-weight: 600;
+  }
+  .dm-board {
+    padding: 12px;
+  }
+  .dm-board__col:not(.dm-board__col--active),
+  .dm-board__col-head .ant-btn {
+    display: none;
+  }
+  .dm-board__col--collapsed {
+    flex-grow: 1;
+  }
+  .dm-board__expand {
+    flex-direction: row;
+    justify-content: center;
+  }
+  .dm-board__expand .dm-board__col-title {
+    writing-mode: horizontal-tb;
+  }
+  .dm-board__cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+    align-items: start;
+    max-height: none;
+    overflow: visible;
+  }
+}
+@container records (max-width: 470px) {
+  .dm-board-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dm-board-nav button {
+    padding: 8px 4px;
+  }
+}

@@ -7,6 +7,7 @@ import { SIGNUP_NOTICE, type LoginLocationState } from '../auth/login-state';
 import { useAuth } from '../auth/useAuth';
 import { AccountFields } from '../components/account/AccountFields';
 import { QueryErrorAlert } from '../components/crud/QueryErrorAlert';
+import { Brand } from '../layout/Brand';
 import { Panel } from '../layout/Panel';
 
 export function SignupPage() {
@@ -42,9 +43,7 @@ export function SignupPage() {
   return (
     <div className="dm-login">
       <Panel className="dm-login__card">
-        <div className="dm-brand">
-          Dr<span>MayDay</span>
-        </div>
+        <Brand />
         <h1 className="dm-login__sub">Đăng ký tài khoản bệnh nhân</h1>
         <QueryErrorAlert error={error} />
         <Form<SignupRequest & { confirm_password: string }>

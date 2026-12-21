@@ -1,0 +1,69 @@
+.dm-records-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px;
+}
+.dm-records-tabs > button {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: transparent;
+  color: var(--dm-ink2);
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--dm-radius-xs);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.dm-records-tabs > button:hover {
+  background: var(--dm-line2);
+  color: var(--dm-ink);
+}
+.dm-records-tabs > button[aria-selected='true'] {
+  background: var(--dm-primary-weak);
+  color: var(--dm-primary);
+  font-weight: 600;
+}
+.dm-records-tabs .num {
+  font-size: 12px;
+}
+.dm-record-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+}
+.dm-record-cell__phone {
+  color: var(--dm-ink2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@container records (640px < width <= 860px) {
+  .dm-records .dm-table .ant-table-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .dm-records .dm-table .ant-table-row > td:last-child {
+    grid-column: span 2;
+  }
+}
+@container records (max-width: 810px) {
+  .dm-records-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dm-records-tabs > button {
+    font-size: 13px;
+    padding: 8px 4px;
+  }
+}
+@container records (max-width: 470px) {
+  .dm-records-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-inline: 8px;
+  }
+}

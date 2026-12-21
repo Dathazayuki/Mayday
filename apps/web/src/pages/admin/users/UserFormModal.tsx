@@ -71,7 +71,7 @@ export function UserFormModal({
         name="role_id"
         rules={[{ required: true, message: 'Vui lòng chọn vai trò' }]}
       >
-        <Select options={roleOptions} />
+        <Select showSearch={{ optionFilterProp: 'label' }} options={roleOptions} />
       </Form.Item>
       <Form.Item label="Trạng thái" name="is_active">
         <Select options={STATUS_OPTIONS} />

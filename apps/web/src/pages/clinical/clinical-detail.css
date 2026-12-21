@@ -1,0 +1,547 @@
+/* Dùng một kiểu nhãn và giá trị cho hồ sơ, phiếu khám và kết quả xét nghiệm. */
+.dm-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 12px 20px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dm-detail-fields dt {
+  color: var(--dm-ink2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.dm-detail-fields dd {
+  margin: 2px 0 0;
+  color: var(--dm-ink);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.dm-detail-fields dd.dm-detail-fields__empty {
+  color: var(--dm-ink3);
+  font-weight: 400;
+}
+
+.dm-detail-fields__wide {
+  grid-column: 1 / -1;
+}
+
+/* Thông tin bệnh nhân */
+.dm-patient-tabs.ant-tabs > .ant-tabs-nav {
+  margin-bottom: 14px;
+  padding-inline: 20px;
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line2);
+  border-radius: var(--dm-radius-md);
+  box-shadow: var(--dm-shadow-soft);
+}
+
+.dm-patient-tabs.ant-tabs > .ant-tabs-nav::before {
+  display: none;
+}
+
+.dm-patient-tabs .ant-tabs-tab .ant-tabs-tab-btn,
+.dm-patient-tabs__label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.dm-patient-tabs__count {
+  min-width: 23px;
+  margin-inline-start: 7px;
+  padding: 2px 6px;
+  border-radius: var(--dm-radius-xs);
+  color: var(--dm-primary);
+  background: var(--dm-primary-weak);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  font-weight: 600;
+}
+
+@media (max-width: 440px) {
+  .dm-patient-tabs.ant-tabs > .ant-tabs-nav {
+    margin-bottom: 10px;
+    padding-inline: 12px;
+  }
+
+  .dm-patient-tabs .ant-tabs-tab .ant-tabs-tab-icon {
+    display: none;
+  }
+
+  .dm-patient-tabs .ant-tabs-tab .ant-tabs-tab-btn {
+    font-size: 15px;
+  }
+
+  .dm-patient-tabs.ant-tabs .ant-tabs-tab + .ant-tabs-tab {
+    margin-inline-start: 16px;
+  }
+}
+
+.dm-patient-record-code {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  max-width: 100%;
+  color: var(--dm-primary);
+  font-weight: 600;
+}
+
+.dm-patient-record-code .anticon {
+  font-size: 11px;
+}
+
+.dm-patient-groups {
+  container: patient-info / inline-size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.dm-patient-groups > section + section {
+  border-inline-start: 1px solid var(--dm-line2);
+  padding-inline-start: 20px;
+}
+
+.dm-patient-groups .dm-detail-fields {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container patient-info (min-width: 431px) {
+  .dm-patient-groups > section:first-child .dm-detail-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+  }
+
+  .dm-patient-groups
+    > section:first-child
+    .dm-detail-fields
+    > div:not(:nth-child(2), :nth-child(3)) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container patient-info (max-width: 680px) {
+  .dm-patient-groups > section {
+    grid-column: span 2;
+  }
+
+  .dm-patient-groups > section:nth-child(odd) {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+  }
+}
+
+@container patient-info (max-width: 430px) {
+  .dm-patient-groups > section {
+    grid-column: 1 / -1;
+  }
+
+  .dm-patient-groups > section + section {
+    border: 0;
+    border-block-start: 1px solid var(--dm-line2);
+    padding: 14px 0 0;
+  }
+
+  .dm-patient-groups .dm-detail-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dm-patient-groups > section:first-child .dm-detail-fields > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Mục lục bên phải trên màn rộng, dạng lưới ở trên khi không đủ chiều ngang. */
+.dm-record-detail {
+  container: record / inline-size;
+  flex: none;
+  min-width: 0;
+}
+
+.dm-record-detail__layout {
+  --dm-record-inset: 0px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 216px;
+  align-items: start;
+  gap: 16px;
+}
+
+.dm-record-index {
+  grid-area: 1 / 2;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 8px;
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-md);
+  max-height: calc(100dvh - 160px);
+  overflow-y: auto;
+}
+
+.dm-record-index__title {
+  padding: 8px 10px 10px;
+  font-weight: 600;
+}
+
+.dm-record-index__links {
+  display: grid;
+  gap: 2px;
+}
+
+.dm-record-index__links button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--dm-radius-xs);
+  color: var(--dm-ink2);
+  background: transparent;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.dm-record-index__links .anticon {
+  font-size: 16px;
+}
+
+.dm-record-index__links button:hover {
+  color: var(--dm-ink);
+  background: var(--dm-row-hover);
+}
+
+.dm-record-index__links button[aria-current] {
+  color: var(--dm-primary);
+  background: var(--dm-primary-weak);
+  font-weight: 600;
+}
+
+.dm-record-index__group {
+  position: relative;
+  margin-top: 10px;
+}
+
+.dm-record-index__group::before {
+  position: absolute;
+  inset: -7px 10px auto;
+  height: 1px;
+  background: var(--dm-line2);
+  content: '';
+}
+
+.dm-record-index__short {
+  display: none;
+}
+
+.dm-record-index .ant-checkbox-wrapper {
+  display: flex;
+  align-items: center;
+  margin: 8px 8px 0;
+  padding: 12px 2px 6px;
+  border-top: 1px solid var(--dm-line2);
+  font-size: 14px;
+}
+
+.dm-record-detail__content,
+.dm-record-section {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.dm-record-section {
+  container: clinical / inline-size;
+}
+
+.dm-record-section,
+.dm-record-section #visits,
+.dm-record-section :focus-visible {
+  scroll-margin-top: var(--dm-record-inset);
+}
+
+.dm-record-section:focus-visible {
+  outline: 2px solid var(--dm-primary);
+  outline-offset: 2px;
+  border-radius: var(--dm-radius-md);
+}
+
+@container record (max-width: 870px) {
+  .dm-record-detail__layout {
+    --dm-record-inset: calc(var(--dm-index-height, 162px) + 10px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .dm-record-index {
+    grid-area: auto;
+    top: 0;
+    max-height: none;
+    padding: 5px;
+    box-shadow: var(--dm-shadow-soft);
+  }
+
+  .dm-record-index__title,
+  .dm-record-index__group::before,
+  .dm-record-index__links button > :not(.dm-record-index__short) {
+    display: none;
+  }
+
+  .dm-record-index__links {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .dm-record-index__links button {
+    flex: 1 1 calc(20% - 2px);
+    margin: 0;
+    padding: 4px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  @container record (max-width: 510px) {
+    .dm-record-index__links button {
+      flex-basis: calc(33.33% - 2px);
+    }
+
+    /* Bốn nhãn cuối của bệnh án mạn đều ngắn, vừa một hàng. */
+    .dm-record-index__links:has(> :nth-child(10)) button:nth-last-child(-n + 4) {
+      flex-basis: calc(25% - 2px);
+    }
+  }
+
+  .dm-record-index__short {
+    display: block;
+  }
+
+  .dm-record-index .ant-checkbox-wrapper {
+    margin: 3px 4px 0;
+    padding: 7px 4px 2px;
+  }
+
+  @media (max-height: 620px) {
+    .dm-record-detail__layout {
+      --dm-record-inset: 8px;
+    }
+
+    .dm-record-index {
+      position: static;
+    }
+  }
+}
+
+/* Tóm tắt và dữ liệu khám */
+.dm-record-section .dm-visit-heading {
+  scroll-margin-top: calc(var(--dm-record-inset) + 18px);
+}
+
+.dm-record-section .dm-aas-summary {
+  font-variant-numeric: tabular-nums;
+  padding-inline: 2px;
+  font-size: 15px;
+}
+
+.dm-record-summary {
+  grid-template-columns: 1.3fr 1.15fr 0.85fr 1.1fr 1fr;
+}
+
+.dm-record-summary > div:last-child {
+  padding-top: 12px;
+  border-top: 1px solid var(--dm-line2);
+}
+
+.dm-clinical-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 24px;
+}
+
+.dm-clinical-group {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.dm-clinical-group--wide {
+  flex-basis: 100%;
+}
+
+.dm-clinical-group__title {
+  margin: 0 0 10px;
+  color: var(--dm-primary);
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 650;
+}
+
+.dm-panel__note {
+  margin: 0 0 12px;
+  color: var(--dm-ink2);
+  font-size: 14px;
+}
+
+.dm-record-history,
+.dm-record-section .ant-collapse-header,
+.dm-record-section .ant-card-head-title,
+.dm-record-section .dm-itemlist__item,
+.dm-record-section .dm-itemlist__item > *,
+.dm-record-section .ant-space-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.dm-record-history p {
+  margin: 4px 0 0;
+  white-space: pre-line;
+}
+
+#xet-nghiem .dm-itemlist__item .ant-space-horizontal {
+  flex-wrap: wrap;
+}
+
+#don-thuoc .ant-table-cell {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+#don-thuoc .ant-table-content > table {
+  table-layout: fixed;
+  min-width: 510px;
+}
+
+@container clinical (max-width: 560px) {
+  #ton-thuong .ant-row > .ant-col-8 {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  #ton-thuong .ant-row {
+    row-gap: 14px;
+  }
+}
+
+@container clinical (max-width: 820px) {
+  .dm-record-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dm-record-summary > div:first-child {
+    grid-column: span 2;
+  }
+}
+
+@container clinical (max-width: 600px) {
+  .dm-record-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Form sửa dữ liệu lâm sàng và các hộp nhập bệnh án */
+.dm-clinical-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 0 16px;
+}
+
+.dm-clinical-form .dm-clinical-group + .dm-clinical-group {
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dm-line2);
+}
+
+.dm-clinical-form .dm-clinical-form__actions {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  width: 100%;
+  padding-block: 10px;
+  background: var(--dm-surface);
+  border-top: 1px solid var(--dm-line);
+}
+
+.dm-clinical-grid .ant-form-item {
+  min-width: 0;
+  scroll-margin-bottom: 72px;
+}
+
+.dm-visit__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.dm-create-record.ant-form,
+.dm-prescription-line {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.dm-create-record__patient {
+  grid-column: 1 / -1;
+}
+
+.dm-create-record__patient .ant-select.ant-select-disabled {
+  color: var(--dm-ink2);
+}
+
+.dm-prescription-line {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: start;
+  column-gap: 10px;
+}
+
+.dm-prescription-line > button {
+  margin-top: 30px;
+}
+
+@media (min-width: 661px) {
+  /* Phiếu xét nghiệm có hai trường, đơn thuốc có năm trường. */
+  .dm-prescription-line:has(> button:nth-child(3)) {
+    grid-template-columns: 1fr 1.3fr auto;
+  }
+
+  .dm-prescription-line:has(> button:nth-child(6)) > .ant-form-item:nth-child(5) {
+    grid-column: 2 / 4;
+  }
+
+  .dm-prescription-line:has(> button:nth-child(6)) > button {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 660px) {
+  .dm-create-record.ant-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dm-prescription-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--dm-line);
+  }
+
+  .dm-prescription-line > button {
+    grid-area: 1 / 2;
+  }
+
+  .dm-prescription-line > .ant-form-item:not(:first-child) {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,6 +1,9 @@
 import { FIELD_LIMITS, type RoleData } from '@drmayday/shared';
 import { Button, Form, Input } from 'antd';
 import { EntityFormModal } from '../../../components/crud/EntityFormModal';
+import { PlusOutlined } from '@ant-design/icons';
+import { useDirectorySearch } from '../use-directory-search';
+import { CompactText } from '../../../components/crud/CompactText';
 import { EntityTable } from '../../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
 import { useCreateRole, useRoles } from '../../../admin/rbac-api';
@@ -22,19 +25,46 @@ export function RolesTab() {
     description: '',
   }));
 
+  const { filtered, control } = useDirectorySearch(
+    data,
+    'Tìm vai trò, tên hiển thị hoặc mô tả',
+    (role) => `${role.name} ${role.display_name ?? ''} ${role.description ?? ''}`,
+  );
+
   return (
     <>
       <QueryErrorAlert error={error} />
-      <Button type="primary" onClick={modal.openCreate} style={{ marginBottom: 16 }}>
-        Thêm vai trò
-      </Button>
+      <div className="dm-directory-actions">
+        {control}
+        <span className="dm-directory-count">{filtered?.length ?? 0} vai trò</span>
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={modal.openCreate}>
+          Thêm vai trò
+        </Button>
+      </div>
       <EntityTable<RoleData>
-        data={data}
+        data={filtered}
+        emptyText="Không có vai trò phù hợp"
         loading={isPending}
         columns={[
-          { title: 'Tên vai trò', dataIndex: 'name' },
-          { title: 'Tên hiển thị', dataIndex: 'display_name' },
-          { title: 'Mô tả', dataIndex: 'description' },
+          {
+            title: 'Tên vai trò',
+            dataIndex: 'name',
+            className: 'dm-cell-title',
+            width: '26%',
+            render: (name: string) => <CompactText value={name} />,
+          },
+          {
+            title: 'Tên hiển thị',
+            dataIndex: 'display_name',
+            width: '28%',
+            render: (name: string | null) => <CompactText value={name} />,
+          },
+          {
+            title: 'Mô tả',
+            dataIndex: 'description',
+            className: 'dm-cell-wide',
+            render: (description: string | null) => <CompactText value={description} />,
+          },
         ]}
       />
       <EntityFormModal<RoleFormValues, RoleData>

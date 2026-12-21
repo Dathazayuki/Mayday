@@ -52,7 +52,7 @@ const PATIENT = {
 type Call = { method: string; url: string; body?: string };
 type Handler = (call: Call) => Response;
 
-function setup(overrides: Record<string, Handler> = {}) {
+function setup(overrides: Record<string, Handler> = {}, path = '/patients/7') {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -80,7 +80,7 @@ function setup(overrides: Record<string, Handler> = {}) {
         <Route path="/medical-records/:id" element={<div>Màn chi tiết bệnh án</div>} />
       </Routes>
     </App>,
-    '/patients/7',
+    path,
   );
   return calls;
 }
@@ -89,6 +89,32 @@ const detailGets = (calls: Call[]) =>
   calls.filter((c) => c.method === 'GET' && c.url === `${BASE}/doctor/patients/7`);
 
 describe('PatientDetailPage (spec B, mục 8.3)', () => {
+  it('mặc định mở tài khoản, thẻ Bệnh án báo số lượng và đổi thẻ không tải lại', async () => {
+    const calls = setup();
+    const user = userEvent.setup();
+    const account = await screen.findByRole('tab', { name: 'Thông tin tài khoản', selected: true });
+    const records = await screen.findByRole('tab', { name: /Bệnh án/, selected: false });
+    expect(await within(records).findByText('2')).toBeInTheDocument();
+    await user.click(records);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('#31');
+    expect(screen.getByRole('tabpanel')).not.toHaveTextContent('Thông tin hành chính');
+    await user.click(account);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Thông tin hành chính');
+    expect(calls.filter(({ url }) => url.endsWith('/patients/7/history'))).toHaveLength(1);
+    expect(detailGets(calls)).toHaveLength(1);
+  });
+
+  it.each(['?tab=records', '#patient-records'])(
+    'liên kết trực tiếp %s mở đúng thẻ Bệnh án',
+    async (target) => {
+      setup({}, `/patients/7${target}`);
+      expect(
+        await screen.findByRole('tab', { name: /Bệnh án/, selected: true }),
+      ).toBeInTheDocument();
+      expect(await within(screen.getByRole('tabpanel')).findByText('#31')).toBeInTheDocument();
+    },
+  );
+
   it('tiêu đề là họ tên; phụ đề mã BN và SĐT; quay về Bệnh nhân; thông tin hành chính đã định dạng', async () => {
     const calls = setup();
     expect(await screen.findByRole('heading', { name: 'LÊ THỊ MAI' })).toBeInTheDocument();
@@ -161,6 +187,7 @@ describe('PatientDetailPage (spec B, mục 8.3)', () => {
   it('panel "Bệnh án": lịch sử của bệnh nhân (mã, loại, trạng thái, khám lần đầu, lần khám gần nhất, dặn dò); bấm dòng → màn chi tiết', async () => {
     setup();
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: /Bệnh án/ }));
     const pending = (await screen.findByText('#31')).closest('tr')!;
     expect(within(pending).getByText('Cấp')).toBeInTheDocument();
     expect(within(pending).getByText('Chờ tiếp nhận')).toBeInTheDocument();
@@ -177,6 +204,7 @@ describe('PatientDetailPage (spec B, mục 8.3)', () => {
 
   it('bệnh nhân chưa có bệnh án → "Chưa có bệnh án"', async () => {
     setup({ 'GET /medical_records/patients/7/history': () => okResponse([]) });
+    await userEvent.setup().click(await screen.findByRole('tab', { name: /Bệnh án/ }));
     expect(await screen.findByText('Chưa có bệnh án')).toBeInTheDocument();
   });
 

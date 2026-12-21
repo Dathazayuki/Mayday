@@ -2,6 +2,9 @@ import { FIELD_LIMITS, type RoomListItem } from '@drmayday/shared';
 import { Button, Form, Input, Select } from 'antd';
 import { useState } from 'react';
 import { EntityFormModal } from '../../../components/crud/EntityFormModal';
+import { PlusOutlined } from '@ant-design/icons';
+import { useDirectorySearch } from '../use-directory-search';
+import { CompactText } from '../../../components/crud/CompactText';
 import { EntityTable } from '../../../components/crud/EntityTable';
 import {
   toNumericId,
@@ -45,33 +48,53 @@ export function RoomsTab() {
   }));
   const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? id;
 
+  const { filtered, control } = useDirectorySearch(
+    data,
+    'Tìm theo tên phòng hoặc chi nhánh',
+    (room) => `${room.name} ${branchName(room.branch_id)}`,
+  );
+
   return (
     <>
       <QueryErrorAlert error={error} />
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
+      <div className="dm-directory-actions">
+        {control}
         <Select
           allowClear
           placeholder="Tất cả chi nhánh"
           aria-label="Lọc theo chi nhánh"
-          style={{ minWidth: 240 }}
+          showSearch={{ optionFilterProp: 'label' }}
           options={branchOptions}
           value={branchFilter}
           onChange={(value: number | undefined) => setSelectedBranch(value)}
         />
-        <Button type="primary" onClick={modal.openCreate}>
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={modal.openCreate}>
           Thêm phòng
         </Button>
       </div>
       <EntityTable<RoomListItem>
-        data={data}
+        data={filtered}
+        emptyText="Không có phòng phù hợp"
         loading={isPending}
         columns={[
-          { title: 'Tên phòng', dataIndex: 'name' },
-          { title: 'Chi nhánh', dataIndex: 'branch_id', render: (id: string) => branchName(id) },
+          {
+            title: 'Tên phòng',
+            dataIndex: 'name',
+            className: 'dm-cell-title',
+            render: (name: string) => <CompactText value={name} />,
+          },
+          {
+            title: 'Chi nhánh',
+            dataIndex: 'branch_id',
+            render: (id: string) => <CompactText value={branchName(id)} />,
+          },
           {
             title: 'Thao tác',
+            className: 'dm-cell-wide',
+            width: 132,
             render: (_, row) => (
               <RowActions
+                name={row.name}
                 onEdit={() => modal.openEdit(row)}
                 onDelete={() => deleteRow(() => remove.mutateAsync(row.id))}
               />
@@ -106,7 +129,7 @@ export function RoomsTab() {
           name="branch_id"
           rules={[{ required: true, message: 'Vui lòng chọn chi nhánh' }]}
         >
-          <Select options={branchOptions} />
+          <Select showSearch={{ optionFilterProp: 'label' }} options={branchOptions} />
         </Form.Item>
       </EntityFormModal>
     </>

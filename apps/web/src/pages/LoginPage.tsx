@@ -54,12 +54,7 @@ export function LoginPage() {
       }
     >
       {notice && !error && (
-        <Alert
-          className="dm-auth__alert"
-          type="success"
-          showIcon
-          title={LOGIN_NOTICES[notice]}
-        />
+        <Alert className="dm-auth__alert" type="success" showIcon title={LOGIN_NOTICES[notice]} />
       )}
       {error && <Alert className="dm-auth__alert" type="error" showIcon title={error} />}
       <Form<LoginRequest>
@@ -88,7 +83,7 @@ export function LoginPage() {
             prefix={<PhoneOutlined />}
             inputMode="tel"
             autoComplete="username"
-            placeholder="0912345678"
+            placeholder="Nhập số điện thoại"
           />
         </Form.Item>
         <Form.Item

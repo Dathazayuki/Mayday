@@ -16,29 +16,42 @@ import { Button, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { usePatientUas7History, useUas7Week } from '../../clinical/uas7-api';
 import { DailyBars } from '../../components/charts/DailyBars';
+import { CompactText } from '../../components/crud/CompactText';
 import { QueryErrorAlert } from '../../components/crud/QueryErrorAlert';
 import { Panel } from '../../layout/Panel';
 import { formatDate } from '../../lib/format-date';
 import { StatusBadge } from '../../theme/StatusBadge';
+import './uas7.css';
 
 /** Tổng ngày tính từ hai điểm thành phần (API có bản trả `total_score` thay cho `daily_score`). */
 const dayTotal = (score: Uas7ScoreData) => dailyScore(score.iss7, score.hss7);
 
 const COLUMNS: ColumnsType<Uas7ScoreData> = [
-  { title: 'Ngày', dataIndex: 'score_date', render: (date: string) => formatDate(date) },
+  {
+    title: 'Ngày',
+    width: '21%',
+    dataIndex: 'score_date',
+    render: (date: string) => formatDate(date),
+  },
   {
     title: UAS7_FIELD_LABELS.iss7,
     dataIndex: 'iss7',
-    render: (value: number) => <span className="num">{value}</span>,
+    align: 'center',
+    width: '15%',
+    render: (value: string) => <span className="num">{value}</span>,
   },
   {
     title: UAS7_FIELD_LABELS.hss7,
     dataIndex: 'hss7',
-    render: (value: number) => <span className="num">{value}</span>,
+    align: 'center',
+    width: '15%',
+    render: (value: string) => <span className="num">{value}</span>,
   },
   {
     title: 'Tổng ngày',
     key: 'daily_score',
+    align: 'center',
+    width: '15%',
     render: (_: unknown, score: Uas7ScoreData) => (
       <span className="num dm-strong">{dayTotal(score)}</span>
     ),
@@ -46,7 +59,8 @@ const COLUMNS: ColumnsType<Uas7ScoreData> = [
   {
     title: 'Ghi chú',
     dataIndex: 'note',
-    render: (note: string | null) => note ?? <span className="dm-muted">—</span>,
+    render: (note: string | null) =>
+      note ? <CompactText value={note} /> : <span className="dm-muted">—</span>,
   },
 ];
 
@@ -75,11 +89,13 @@ function WeekOverview({ week, scores }: { week: Uas7WeekData; scores: Uas7ScoreD
       <div className="dm-uas7__summary">
         <div className="dm-uas7__label">Tổng tuần</div>
         <div className="dm-uas7__score num">
-          {week.week_score}/{UAS7_WEEK_MAX}
+          {week.completed_days === '0' ? 'Chưa chấm' : `${week.week_score}/${UAS7_WEEK_MAX}`}
         </div>
-        <StatusBadge tone={UAS7_SEVERITY_TONES[week.severity_label] ?? 'neutral'}>
-          {week.severity_label}
-        </StatusBadge>
+        {week.completed_days !== '0' && (
+          <StatusBadge tone={UAS7_SEVERITY_TONES[week.severity_label] ?? 'neutral'}>
+            {week.severity_label}
+          </StatusBadge>
+        )}
         <dl className="dm-uas7__facts">
           <dt>Đã chấm</dt>
           <dd>
@@ -123,6 +139,7 @@ export function Uas7Panel({
   );
   return (
     <Panel
+      className="dm-uas-panel"
       title={patientView ? 'Tổng điểm tuần và lịch sử UAS7' : 'Điểm UAS7'}
       icon={<LineChartOutlined />}
     >
@@ -135,18 +152,25 @@ export function Uas7Panel({
         </Button>
       )}
       {week.data && <WeekOverview week={week.data} scores={history.data ?? []} />}
-      <Table
-        // Mỗi ngày tối đa một bản ghi (UNIQUE bệnh nhân + ngày) nên ngày là khoá hàng.
-        rowKey="score_date"
-        size="small"
-        pagination={false}
-        loading={history.isPending}
-        columns={COLUMNS}
-        dataSource={history.data ?? []}
-        locale={{
-          emptyText: patientView ? 'Bạn chưa chấm điểm UAS7' : 'Bệnh nhân chưa chấm điểm UAS7',
-        }}
-      />
+      {history.data && history.data.length > 0 && (
+        <h3 className="dm-uas-heading">Nhật ký từng ngày</h3>
+      )}
+      {!history.isError && (
+        <Table
+          // Mỗi ngày tối đa một bản ghi (UNIQUE bệnh nhân + ngày) nên ngày là khoá hàng.
+          rowKey="score_date"
+          size="small"
+          className="dm-uas-history"
+          tableLayout="fixed"
+          pagination={{ pageSize: UAS7_WEEK_DAYS, hideOnSinglePage: true, showSizeChanger: false }}
+          loading={history.isPending}
+          columns={COLUMNS}
+          dataSource={history.data ?? []}
+          locale={{
+            emptyText: patientView ? 'Bạn chưa chấm điểm UAS7' : 'Bệnh nhân chưa chấm điểm UAS7',
+          }}
+        />
+      )}
     </Panel>
   );
 }

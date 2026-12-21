@@ -2,7 +2,6 @@ import {
   FIELD_LIMITS,
   GENDER_OPTIONS,
   describeError,
-  initials,
   isPatientProfile,
   type PatientProfileData,
   type ProfileData,
@@ -19,6 +18,9 @@ import { useProfile, useUpdateProfile } from '../profile/profile-api';
 import { buildProfileChanges, toFormValues, type ProfileFormValues } from '../profile/profile-form';
 
 type Notice = { type: 'success' | 'error' | 'info'; text: string };
+
+// Hồ sơ lưu vào cột gioi_tinh của bảng nguoi, chỉ nhận Nam hoặc Nu.
+const profileGenders = GENDER_OPTIONS.filter(({ value }) => value !== 'other');
 
 function PatientFields({ profile }: { profile: PatientProfileData }) {
   return (
@@ -63,34 +65,38 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
       layout="vertical"
       initialValues={initial}
       onFinish={handleFinish}
-      requiredMark={false}
+      scrollToFirstError={{ block: 'center', focus: true }}
     >
       {notice && (
         <Alert type={notice.type} showIcon title={notice.text} style={{ marginBottom: 16 }} />
       )}
-      <Form.Item
-        label="Họ và tên"
-        name="full_name"
-        rules={[
-          { required: true, whitespace: true, message: 'Vui lòng nhập họ và tên' },
-          {
-            max: FIELD_LIMITS.full_name,
-            message: `Họ và tên tối đa ${FIELD_LIMITS.full_name} ký tự`,
-          },
-        ]}
-      >
-        <Input maxLength={FIELD_LIMITS.full_name} />
-      </Form.Item>
-      <Form.Item label="Số điện thoại" htmlFor="profile-phone">
-        <Input id="profile-phone" value={profile.phone} disabled />
-      </Form.Item>
-      <Form.Item label="Giới tính" name="gender">
-        <Select allowClear options={[...GENDER_OPTIONS]} />
-      </Form.Item>
+      <div className="dm-fields">
+        <Form.Item
+          label="Họ và tên"
+          name="full_name"
+          rules={[
+            { required: true, whitespace: true, message: 'Vui lòng nhập họ và tên' },
+            {
+              max: FIELD_LIMITS.full_name,
+              message: `Họ và tên tối đa ${FIELD_LIMITS.full_name} ký tự`,
+            },
+          ]}
+        >
+          <Input maxLength={FIELD_LIMITS.full_name} />
+        </Form.Item>
+        <Form.Item label="Số điện thoại" htmlFor="profile-phone">
+          <Input id="profile-phone" value={profile.phone} disabled />
+        </Form.Item>
+        <Form.Item label="Giới tính" name="gender">
+          <Select placeholder="Chọn giới tính" allowClear options={profileGenders} />
+        </Form.Item>
+      </div>
       {isPatientProfile(profile) && <PatientFields profile={profile} />}
-      <Button type="primary" htmlType="submit" loading={isPending}>
-        Lưu
-      </Button>
+      <div className="dm-account__submit">
+        <Button type="primary" htmlType="submit" loading={isPending}>
+          Lưu
+        </Button>
+      </div>
     </Form>
   );
 }
@@ -102,21 +108,16 @@ export function ProfilePage() {
     <Page
       title="Hồ sơ cá nhân"
       subtitle="Thông tin tài khoản của bạn"
-      actions={data && isPatientProfile(data) ? <Link to="/media">Kho ảnh</Link> : undefined}
+      actions={
+        <>
+          {data && isPatientProfile(data) && <Link to="/media">Kho ảnh</Link>}
+          <Link to="/change-password">Đổi mật khẩu</Link>
+        </>
+      }
     >
-      <Panel title="Thông tin cá nhân" icon={<UserOutlined />} style={{ maxWidth: 640 }}>
+      <Panel title="Thông tin cá nhân" icon={<UserOutlined />} className="dm-account">
         {isPending && <Skeleton active />}
-        {data && (
-          <div className="dm-profile-head">
-            <span className="dm-avatar dm-avatar--brand dm-avatar--lg" aria-hidden="true">
-              {initials(data.full_name)}
-            </span>
-            <span className="dm-profile-head__text">
-              <span className="dm-profile-head__name">{data.full_name}</span>
-              <span className="dm-profile-head__sub num">{data.phone}</span>
-            </span>
-          </div>
-        )}
+
         {error && <Alert type="error" showIcon title={describeError(error)} />}
         {data && <ProfileForm profile={data} />}
       </Panel>

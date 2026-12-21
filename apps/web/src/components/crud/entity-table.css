@@ -1,0 +1,136 @@
+.dm-table {
+  container: entity / inline-size;
+  min-width: 0;
+}
+.dm-table .ant-table-tbody .ant-table-cell {
+  overflow-wrap: anywhere;
+}
+.dm-table .ant-table-row[role='link']:focus-visible {
+  outline: 2px solid var(--dm-primary);
+  outline-offset: -2px;
+}
+.dm-table .ant-table-row:is(:hover, :focus-visible) {
+  background: var(--dm-row-hover);
+}
+.dm-table .dm-cell-title {
+  font-weight: 600;
+  color: var(--dm-ink);
+}
+.dm-table .ant-table-row[role='link']:is(:hover, :focus-visible) .dm-cell-title {
+  color: var(--dm-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dm-table .ant-pagination .ant-pagination-total-text {
+  margin-right: auto;
+  color: var(--dm-ink2);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.dm-table .ant-table-cell .dm-badge {
+  white-space: normal;
+}
+.dm-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.dm-row-actions .ant-btn {
+  padding-inline: 6px;
+  min-height: 30px;
+}
+
+/* Bảng nhỏ giữ hàng ngang trên máy tính bảng, bảng nhiều cột chuyển sớm hơn. */
+@container entity (max-width: 860px) {
+  .dm-table-wide .ant-table {
+    --row-display: grid;
+    --table-display: block;
+    --head-position: absolute;
+    --head-size: 1px;
+    --head-clip: inset(50%);
+    --label-display: block;
+    --cell-padding: 0;
+    --cell-border: 0;
+    --row-padding: 14px 16px;
+    --row-border: 1px solid var(--dm-line);
+  }
+}
+@container entity (max-width: 640px) {
+  .dm-table .ant-table {
+    --row-display: grid;
+    --table-display: block;
+    --head-position: absolute;
+    --head-size: 1px;
+    --head-clip: inset(50%);
+    --label-display: block;
+    --cell-padding: 0;
+    --cell-border: 0;
+    --row-padding: 14px 16px;
+    --row-border: 1px solid var(--dm-line);
+  }
+  .dm-table .ant-pagination .ant-pagination-total-text {
+    flex-basis: 100%;
+    height: auto;
+    line-height: 1.5;
+    text-align: center;
+    margin-bottom: 6px;
+  }
+  .dm-panel .dm-table .ant-table-pagination.ant-pagination {
+    justify-content: center;
+    margin-inline: 8px;
+    row-gap: 6px;
+  }
+  .dm-row-actions .ant-btn {
+    min-height: 36px;
+  }
+}
+@container entity (max-width: 860px) {
+  .dm-table .ant-table-content > table {
+    display: var(--table-display, table);
+  }
+  .dm-table .ant-table-thead {
+    position: var(--head-position, static);
+    width: var(--head-size, auto);
+    height: var(--head-size, auto);
+    overflow: hidden;
+    clip-path: var(--head-clip, none);
+  }
+  .dm-table .ant-table-tbody {
+    display: var(--table-display, table-row-group);
+  }
+  .dm-table .ant-table-row {
+    display: var(--row-display, table-row);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: var(--row-padding, 0);
+    border-bottom: var(--row-border, none);
+    gap: 12px;
+  }
+  .dm-table .ant-table-tbody .ant-table-row > .ant-table-cell {
+    min-width: 0;
+    padding: var(--cell-padding, 10px 12px);
+    border-bottom: var(--cell-border, 1px solid var(--dm-line));
+  }
+  .dm-table .ant-table-row > .dm-cell-wide {
+    grid-column: 1 / -1;
+  }
+  .dm-table .ant-table-row > .ant-table-cell[data-label]::before {
+    display: var(--label-display, none);
+    content: attr(data-label);
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--dm-ink2);
+  }
+}
+@container entity (max-width: 640px) {
+  .dm-table .ant-table-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+}
+@container entity (max-width: 292px) {
+  .dm-table .ant-table-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

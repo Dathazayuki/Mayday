@@ -52,11 +52,24 @@ const bodyOf = (calls: Call[], method: string) =>
   JSON.parse(calls.find((c) => c.method === method)!.body!) as unknown;
 
 describe('FacilitiesPage', () => {
-  it('có 2 tab Chi nhánh, Phòng (không còn tab Khoa) và hiển thị danh sách chi nhánh', async () => {
+  it('tìm địa chỉ tiếng Việt không cần gõ dấu', async () => {
+    setup();
+    const user = userEvent.setup();
+    await screen.findByText('Bệnh viện A');
+    const input = screen.getByRole('textbox', { name: /Tìm chi nhánh/ });
+    await user.type(input, 'hue');
+    expect(screen.queryByText('Bệnh viện A')).not.toBeInTheDocument();
+    expect(screen.getByText('Bệnh viện B')).toBeInTheDocument();
+    await user.clear(input);
+    expect(screen.getByText('Bệnh viện A')).toBeInTheDocument();
+  });
+
+  it('có các thẻ chi nhánh, khoa / phòng ban và phòng khám', async () => {
     setup();
     expect(screen.getByRole('tab', { name: 'Chi nhánh' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Phòng' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Khoa' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Khoa / Phòng ban' })).toBeInTheDocument();
     expect(await screen.findByText('Bệnh viện A')).toBeInTheDocument();
   });
 

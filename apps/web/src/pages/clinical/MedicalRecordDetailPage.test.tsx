@@ -86,6 +86,98 @@ const writes = (calls: Call[]) =>
 const panelOf = (title: string) => screen.getByText(title).closest('.dm-panel') as HTMLElement;
 
 describe('MedicalRecordDetailPage (spec B, mục 8.7)', () => {
+  it('mục lục chuyển thẳng đến khối, không bỏ nội dung của form đang sửa', async () => {
+    const user = userEvent.setup();
+    setup();
+    const index = await screen.findByRole('navigation', { name: 'Mục lục bệnh án' });
+    await user.click(screen.getByRole('button', { name: 'Sửa Bệnh nhân tự khai' }));
+    const diagnosis = screen.getByLabelText('Chẩn đoán tuyến trước');
+    await user.type(diagnosis, 'Mày đay');
+    const scroll = vi.fn();
+    const visits = screen.getByRole('group', { name: 'Các phiên khám' });
+    visits.scrollIntoView = scroll;
+    await user.click(within(index).getByRole('button', { name: 'Các phiên khám' }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+    expect(visits).toHaveFocus();
+    expect(diagnosis).toHaveValue('Mày đay');
+    expect(screen.getByRole('link', { name: '#90' })).toHaveAttribute(
+      'href',
+      '/medical-records/90',
+    );
+  });
+
+  it('ẩn ô lâm sàng trống khi đọc, giữ giá trị Không và hiện lại đủ trường khi sửa', async () => {
+    const user = userEvent.setup();
+    const calls = setup();
+    const chronic = await screen.findByRole('region', { name: 'Bệnh án mày đay mạn' });
+    const toggle = screen.getByRole('checkbox', { name: 'Ẩn ô lâm sàng trống' });
+    expect(within(chronic).getByText('Mày đay do lạnh')).toBeInTheDocument();
+    await user.click(toggle);
+    expect(within(chronic).queryByText('Mày đay do lạnh')).toBeNull();
+    expect(within(chronic).getByText('Không')).toBeInTheDocument();
+    await user.click(within(chronic).getByRole('button', { name: 'Sửa Bệnh án mày đay mạn' }));
+    expect(
+      within(chronic).getByRole('radiogroup', { name: 'Mày đay do lạnh' }),
+    ).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('mở điểm AAS7 của phiên mới nhất, giữ điểm 0 và đi về đúng phiên cần sửa', async () => {
+    const user = userEvent.setup();
+    const calls = setup(RECORD, {
+      'GET /medical_records/101/visits': () =>
+        okResponse([
+          chronicVisit({ visit_id: 33, visit_number: 3 }, { aas7_score: 0 }),
+          chronicVisit({ visit_id: 32, visit_number: 2 }, { aas7_score: null }),
+          chronicVisit({ visit_id: 30, visit_number: 1 }, { aas7_score: 105 }),
+        ]),
+    });
+    const summary = await screen.findByRole('button', { name: 'AAS7 lần 3 · 0/105' });
+    await user.click(summary);
+    expect(screen.getByRole('group', { name: 'Theo dõi AAS7' })).toHaveFocus();
+    const panel = within(screen.getByRole('region', { name: 'Lịch sử AAS7' }));
+    expect(panel.getByText('0/105')).toBeInTheDocument();
+    expect(panel.getByText('105/105')).toBeInTheDocument();
+    expect(panel.getByText('Chưa nhập')).toBeInTheDocument();
+    await user.click(panel.getByRole('button', { name: 'Mở phiên khám lần 2' }));
+    expect(await screen.findByRole('button', { name: 'Sửa phiên khám lần 2' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sửa phiên khám lần 3' })).toBeNull();
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it('mục lục mở được đơn thuốc, xét nghiệm, UAS7 và ảnh tổn thương da của đúng bệnh án', async () => {
+    const user = userEvent.setup();
+    const calls = setup(RECORD, {
+      'GET /prescriptions/record/101': () => okResponse(null),
+      'GET /uas7-scores/week/7': () =>
+        okResponse({
+          patient_id: '7',
+          start_date: '2026-10-01',
+          end_date: '2026-10-07',
+          week_score: '10',
+          completed_days: '7',
+          severity_label: 'Nhẹ',
+        }),
+    });
+    const index = await screen.findByRole('navigation', { name: 'Mục lục bệnh án' });
+    for (const [link, title] of [
+      ['Điều trị thuốc', 'Đơn thuốc'],
+      ['Kết quả xét nghiệm', 'Xét nghiệm'],
+      ['Theo dõi UAS7', 'Điểm UAS7'],
+      ['Ảnh tổn thương da', 'Tổn thương da'],
+    ]) {
+      await user.click(within(index).getByRole('button', { name: link }));
+      expect(await screen.findByText(title)).toBeInTheDocument();
+    }
+    expect(calls.some((call) => call.url.includes('/lab-results/101'))).toBe(true);
+    expect(calls.some((call) => call.url.includes('/prescriptions/record/101'))).toBe(true);
+    expect(calls.some((call) => call.url.includes('/uas7-scores/patient/7'))).toBe(true);
+    expect(
+      calls.some((call) => call.url.includes('lesion-episodes') && call.url.includes('101')),
+    ).toBe(true);
+    expect(writes(calls)).toEqual([]);
+  });
+
   it('phụ đề: họ tên (link trang bệnh nhân), loại, trạng thái; "Tóm tắt" đọc từ chính bệnh án', async () => {
     const user = userEvent.setup();
     const calls = setup();
@@ -182,7 +274,7 @@ describe('MedicalRecordDetailPage (spec B, mục 8.7)', () => {
     expect(writes(calls)).toEqual(['DELETE /medical_records/101']);
   });
 
-  it('không render panel của C và không gọi API của C, câu trả lời, mẫu phiếu (D-B27)', async () => {
+  it('chưa cuộn tới các phần của C thì không tải các phiếu, câu trả lời hay mẫu phiếu (D-B27)', async () => {
     const calls = setup();
     await screen.findByText('#90');
     for (const text of ['Điểm UAS7', 'Tổn thương da', 'Đơn thuốc', 'Xét nghiệm']) {

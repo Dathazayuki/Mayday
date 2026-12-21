@@ -1,0 +1,149 @@
+.dm-uas-entry {
+  container: scoreform / inline-size;
+  overflow-wrap: anywhere;
+}
+.dm-uas-help {
+  margin: 0;
+  color: var(--dm-ink2);
+}
+.dm-uas-field {
+  min-width: 0;
+  margin: 18px 0;
+  padding: 0;
+  border: none;
+}
+.dm-uas-field legend,
+.dm-uas-heading {
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--dm-ink);
+  border: 0;
+}
+.dm-uas-choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.dm-uas-choices label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 9px 12px;
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-sm);
+  cursor: pointer;
+}
+.dm-uas-choices input {
+  accent-color: var(--dm-primary);
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.dm-uas-choices strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+.dm-uas-choices label:hover {
+  border-color: var(--dm-primary);
+}
+.dm-uas-choices label:has(:checked) {
+  color: var(--dm-primary-active);
+  background: var(--dm-primary-weak);
+  border-color: var(--dm-primary);
+  font-weight: 600;
+}
+.dm-uas-choices label:has(:focus-visible) {
+  outline: 2px solid var(--dm-primary);
+  outline-offset: 2px;
+}
+.dm-uas-submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+}
+.dm-uas-submit .ant-btn {
+  min-width: 120px;
+  height: 42px;
+}
+.dm-uas-entry form > label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.dm-uas-panel {
+  container: uas / inline-size;
+}
+.dm-uas-panel .dm-uas7__label {
+  color: var(--dm-ink2);
+  font-size: 14px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.dm-uas-panel .dm-uas7__score {
+  font-size: 26px;
+}
+.dm-uas-history .ant-table-thead th {
+  text-wrap: balance;
+}
+.dm-uas-history .ant-table-cell {
+  overflow-wrap: anywhere;
+}
+@container uas (max-width: 660px) {
+  .dm-uas-panel .dm-uas7 {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+    padding: 12px;
+  }
+  .dm-uas-panel .ant-card-head-title {
+    white-space: normal;
+  }
+  .dm-uas-history :is(table, thead, tbody) {
+    display: block;
+  }
+  .dm-uas-history tr {
+    display: grid;
+    grid-template-columns: minmax(86px, 1.6fr) repeat(3, minmax(0, 1fr));
+  }
+  .dm-uas-history .ant-table .ant-table-cell {
+    padding-inline: 3px;
+    width: auto;
+    font-size: 14px;
+  }
+  .dm-uas-history th:last-child {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .dm-uas-history td:last-child {
+    grid-column: 1/-1;
+  }
+  .dm-uas-history td:nth-child(5):has(.dm-muted) {
+    display: none;
+  }
+  .dm-uas-history td:nth-child(5):not(:has(.dm-muted)) {
+    background: var(--dm-row-hover);
+    color: var(--dm-ink2);
+  }
+}
+@container scoreform (max-width: 700px) {
+  .dm-uas-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dm-uas-choices label {
+    padding: 8px;
+    gap: 5px;
+  }
+  .dm-uas-choices strong {
+    margin-right: 0;
+  }
+  .dm-uas-submit {
+    flex-wrap: wrap;
+  }
+}

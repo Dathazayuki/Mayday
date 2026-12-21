@@ -1,3 +1,4 @@
+import { PlusOutlined } from '@ant-design/icons';
 import { FIELD_LIMITS, type DepartmentListItem } from '@drmayday/shared';
 import { Button, Form, Input, Select } from 'antd';
 import { useState } from 'react';
@@ -11,6 +12,8 @@ import {
 } from '../../../admin/facilities-api';
 import { RowActions } from '../../../admin/RowActions';
 import { EntityFormModal } from '../../../components/crud/EntityFormModal';
+import { useDirectorySearch } from '../use-directory-search';
+import { CompactText } from '../../../components/crud/CompactText';
 import { EntityTable } from '../../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../../components/crud/QueryErrorAlert';
 import { useEntityModal } from '../../../components/crud/use-entity-modal';
@@ -47,38 +50,58 @@ export function DepartmentsTab() {
   const branchName = (id: string | number) =>
     branches.data?.find((b) => String(b.id) === String(id))?.name ?? String(id);
 
+  const { filtered, control } = useDirectorySearch(
+    data,
+    'Tìm theo tên khoa, mô tả hoặc chi nhánh',
+    (dept) => `${dept.name} ${dept.description ?? ''} ${branchName(dept.branch_id)}`,
+  );
+
   return (
     <>
       <QueryErrorAlert error={error} />
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
+      <div className="dm-directory-actions">
+        {control}
         <Select
           allowClear
           placeholder="Tất cả chi nhánh"
           aria-label="Lọc khoa theo chi nhánh"
-          style={{ minWidth: 240 }}
+          showSearch={{ optionFilterProp: 'label' }}
           options={branchOptions}
           value={branchFilter}
           onChange={(value: number | undefined) => setSelectedBranch(value)}
         />
-        <Button type="primary" onClick={modal.openCreate}>
+        <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={modal.openCreate}>
           Thêm khoa
         </Button>
       </div>
       <EntityTable<DepartmentListItem>
-        data={data}
+        data={filtered}
+        emptyText="Không có khoa phù hợp"
         loading={isPending}
         columns={[
-          { title: 'Tên khoa', dataIndex: 'name' },
-          { title: 'Mô tả', dataIndex: 'description', render: (v: string | null) => v ?? '' },
+          {
+            title: 'Tên khoa',
+            dataIndex: 'name',
+            className: 'dm-cell-title',
+            render: (name: string) => <CompactText value={name} />,
+          },
+          {
+            title: 'Mô tả',
+            dataIndex: 'description',
+            render: (value: string | null) => <CompactText value={value} />,
+          },
           {
             title: 'Chi nhánh',
             dataIndex: 'branch_id',
-            render: (id: string | number) => branchName(id),
+            render: (id: string | number) => <CompactText value={branchName(id)} />,
           },
           {
             title: 'Thao tác',
+            width: 132,
+            className: 'dm-cell-wide',
             render: (_, row) => (
               <RowActions
+                name={row.name}
                 onEdit={() => modal.openEdit(row)}
                 onDelete={() => deleteRow(() => remove.mutateAsync(String(row.id)))}
               />
@@ -124,7 +147,7 @@ export function DepartmentsTab() {
           name="branch_id"
           rules={[{ required: true, message: 'Vui lòng chọn chi nhánh' }]}
         >
-          <Select options={branchOptions} />
+          <Select showSearch={{ optionFilterProp: 'label' }} options={branchOptions} />
         </Form.Item>
       </EntityFormModal>
     </>

@@ -1,9 +1,11 @@
 import { LIMIT_DEFAULT, PAGE_DEFAULT, type AdminUserListItem } from '@drmayday/shared';
 import { Button, Select } from 'antd';
 import { useState } from 'react';
+import { PlusOutlined, UserAddOutlined } from '@ant-design/icons';
+import { useDirectorySearch } from './use-directory-search';
+import { CompactText } from '../../components/crud/CompactText';
 import { EntityTable } from '../../components/crud/EntityTable';
 import { QueryErrorAlert } from '../../components/crud/QueryErrorAlert';
-import { PersonCell } from '../../components/PersonCell';
 import { usePageClamp } from '../../components/crud/use-page-clamp';
 import { RowActions } from '../../admin/RowActions';
 import { roleLabel, useRoles } from '../../admin/rbac-api';
@@ -44,6 +46,11 @@ export function UsersPage() {
 
   usePageClamp({ data, isPlaceholderData, page, limit, setPage });
 
+  const search = useDirectorySearch(
+    data?.items,
+    'Lọc trang này theo tên, số điện thoại',
+    (row) => `${row.full_name} ${row.phone}`,
+  );
   const roleOf = (id: number) => roleList.find((r) => r.id === id);
   const roleName = (id: number) => {
     const role = roleOf(id);
@@ -53,27 +60,32 @@ export function UsersPage() {
   return (
     <Page
       title="Người dùng"
-      subtitle="Tài khoản nhân viên y tế và bệnh nhân"
+      subtitle={data && !isPlaceholderData ? `${data.total} tài khoản` : undefined}
       actions={
         <>
-          <Button type="primary" onClick={userModal.openCreate}>
+          <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={userModal.openCreate}>
             Thêm người dùng
           </Button>
-          <Button onClick={staffModal.openCreate}>Thêm nhân viên</Button>
+          <Button icon={<UserAddOutlined aria-hidden />} onClick={staffModal.openCreate}>
+            Thêm nhân viên
+          </Button>
         </>
       }
     >
       <QueryErrorAlert error={error ?? roles.error} />
-      <Panel flush>
+      <Panel flush className="dm-user-list">
         <PanelToolbar>
+          {search.control}
           <Select
             allowClear
             placeholder="Tất cả vai trò"
             aria-label="Lọc theo vai trò"
-            style={{ minWidth: 200 }}
+            className="dm-user-list__role"
+            showSearch={{ optionFilterProp: 'label' }}
             options={roleList.map((r) => ({ value: r.id, label: roleLabel(r) }))}
             value={roleFilter}
             onChange={(value: number | undefined) => {
+              search.clear();
               setRoleFilter(value);
               setPage(PAGE_DEFAULT);
             }}
@@ -81,14 +93,20 @@ export function UsersPage() {
         </PanelToolbar>
         <EntityTable<AdminUserListItem>
           rowKey="user_id"
-          data={data?.items}
+          data={search.filtered}
+          emptyText="Không có người dùng phù hợp trên trang này"
+          className="dm-table-wide"
           loading={isPending || isPlaceholderData}
           pagination={{
             current: page,
             pageSize: limit,
             total: data?.total ?? 0,
             showSizeChanger: true,
+            ...(search.active
+              ? { showTotal: () => `${search.filtered?.length ?? 0} kết quả trên trang này` }
+              : {}),
             onChange: (nextPage, nextLimit) => {
+              search.clear();
               setPage(nextPage);
               setLimit(nextLimit);
             },
@@ -97,21 +115,19 @@ export function UsersPage() {
             {
               title: 'Họ và tên',
               dataIndex: 'full_name',
-              render: (name: string) => <PersonCell name={name} />,
+              className: 'dm-cell-title',
+              render: (name: string) => <CompactText value={name} />,
             },
-            {
-              title: 'Số điện thoại',
-              dataIndex: 'phone',
-              render: (phone: string) => <span className="num">{phone}</span>,
-            },
+            { title: 'Số điện thoại', dataIndex: 'phone', className: 'num', width: 148 },
             {
               title: 'Vai trò',
               dataIndex: 'role_id',
               // Trong lúc tải vai trò, không lộ id số.
-              render: roleName,
+              render: (id: number) => <CompactText value={String(roleName(id))} />,
             },
             {
               title: 'Trạng thái',
+              width: 135,
               dataIndex: 'is_active',
               render: (active: number) =>
                 active === 1 ? (
@@ -122,13 +138,17 @@ export function UsersPage() {
             },
             {
               title: 'Thao tác',
+              className: 'dm-cell-wide',
+              width: 285,
               render: (_, row) => {
                 const role = roleOf(row.role_id);
                 return (
                   <RowActions
+                    name={row.full_name}
                     extra={
                       <UserExtraActions
                         user={row}
+                        patient={role !== undefined && isPatientRole(role)}
                         canAssign={role !== undefined && !isPatientRole(role)}
                         onView={(u) => setViewingId(u.user_id)}
                         onAssign={assignModal.openEdit}
